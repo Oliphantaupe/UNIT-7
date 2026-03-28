@@ -1,0 +1,97 @@
+{
+  "subreddits": [
+    {
+      "name": "okbuddyretard",
+      "description": "Post-ironic memes that deliberately use offensive or 'low IQ' humor as a layer of irony. The joke is often the format itself, not the content. Humor is absurdist, self-aware, and intentionally badly made.",
+      "music_vibe": ["chaotic", "ironic"]
+    },
+    {
+      "name": "shitposting",
+      "description": "The purest form of low-effort, high-chaos internet humor. Posts are intentionally meaningless, random, or nonsensical. The act of posting IS the joke.",
+      "music_vibe": ["chaotic"]
+    },
+    {
+      "name": "imsorryjon",
+      "description": "Garfield memes reimagined as cosmic horror. Garfield is an ancient unknowable entity. Jon Arbuckle is the terrified human witness. Mundane comic aesthetics meet eldritch dread.",
+      "music_vibe": ["dark_ambient", "unsettling"]
+    },
+    {
+      "name": "cursedmemes",
+      "description": "Memes that feel deeply wrong. Not necessarily dark, but unsettling in an undefined way. Something about them makes your brain reject them.",
+      "music_vibe": ["glitchy", "dark_energy"]
+    },
+    {
+      "name": "hmmm",
+      "description": "Images posted with zero context that provoke a quiet, unsettled confusion. Not funny exactly, not scary exactly. Just... hmmm.",
+      "music_vibe": ["ambient", "lo-fi"]
+    },
+    {
+      "name": "surrealmemes",
+      "description": "Memes inspired by surrealist art — dreamlike, irrational, disconnected from normal logic. Humor that operates on a completely different plane.",
+      "music_vibe": ["ambient", "dreamlike"]
+    },
+    {
+      "name": "deepfriedmemes",
+      "description": "Memes heavily over-compressed, saturated, sharpened and distorted until barely recognizable. The degradation IS the aesthetic.",
+      "music_vibe": ["hyperpop", "distorted"]
+    },
+    {
+      "name": "sbubby",
+      "description": "Real corporate logos and product packaging edited to say something absurd while perfectly mimicking the original font and style. Uncanny accuracy of fake branding.",
+      "music_vibe": ["ironic", "lo-fi"]
+    },
+    {
+      "name": "nukedmemes",
+      "description": "Like deep fried memes but more aggressive. Extreme filters, noise, lens flare, visual corruption to the point of near-unrecognizability.",
+      "music_vibe": ["distorted", "hyperpop"]
+    },
+    {
+      "name": "angryupvote",
+      "description": "Memes that make you angry AND compel you to upvote despite yourself. A clever trap — something frustrating that is also technically impressive.",
+      "music_vibe": ["high_energy", "ironic"]
+    },
+    {
+      "name": "meirl",
+      "description": "Relatable human experience memes, often about depression, anxiety, or mundane suffering — presented with ironic detachment. Humor as coping mechanism.",
+      "music_vibe": ["melancholic", "lo-fi"]
+    },
+    {
+      "name": "me_irl",
+      "description": "Slightly more abstract and ironic than meirl. Meta — memes about having a personality constructed entirely from memes. The line between joke and sincere expression is intentionally blurred.",
+      "music_vibe": ["glitchy", "melancholic"]
+    },
+    {
+      "name": "terriblefacebookmemes",
+      "description": "Memes made by and for older generations on Facebook — unfunny, earnest, visually horrendous. A window into a completely parallel internet culture.",
+      "music_vibe": ["ironic", "intentionally_bad"]
+    },
+    {
+      "name": "liminalspace",
+      "description": "Photos of transitional in-between spaces — empty hallways, abandoned malls, motel rooms at 3am. Places that feel like they exist outside of time.",
+      "music_vibe": ["eerie", "drone"]
+    },
+    {
+      "name": "liminalspaces",
+      "description": "Broader liminal concept including AI-generated imagery, backrooms content, and surreal interpretations of transitional spaces.",
+      "music_vibe": ["eerie", "drone"]
+    }
+  ],
+  "music_vibes": {
+    "ambient": "Soft, atmospheric, background-level sound. Creates a floating, undefined mood.",
+    "lo-fi": "Warm, slightly degraded sound quality. Chill, nostalgic. Often instrumental.",
+    "glitchy": "Broken, stuttering, digital artifacts in the sound. Feels like something malfunctioning.",
+    "dark_ambient": "Atmospheric but heavy and threatening. Drone-like, slow-moving dread.",
+    "unsettling": "Not quite wrong, not quite right. Something is off but you can't place it.",
+    "dark_energy": "Heavier than ambient, has forward motion but feels wrong or threatening.",
+    "eerie": "Unsettling but quiet. The sound of somewhere that should be empty but isn't.",
+    "drone": "Long sustained tones, almost no movement. Meditative but deeply uncomfortable over time.",
+    "dreamlike": "Soft, slow, slightly distorted. Feels like a memory of a dream.",
+    "melancholic": "Emotionally heavy, sad, introspective.",
+    "hyperpop": "Extremely compressed, loud, pitched-up, chaotic. Deliberately overwhelming.",
+    "distorted": "Audio pushed past its limits — clipping, noise, overdriven.",
+    "chaotic": "Unpredictable, fast-moving, no clear structure.",
+    "ironic": "Music that feels intentionally mismatched or self-aware. The choice IS part of the joke.",
+    "high_energy": "Fast, loud, forward-moving. High tempo.",
+    "intentionally_bad": "Music that is objectively terrible, used on purpose."
+  }
+}

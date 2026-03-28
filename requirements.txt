@@ -1,0 +1,6 @@
+google-genai
+requests
+Pillow
+python-dotenv
+instagrapi
+moviepy
