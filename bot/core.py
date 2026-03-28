@@ -81,7 +81,7 @@ def run():
 
     video_path = render.make_reel(image_path)
     cl = instagram.get_client()
-    media = instagram.post_reel(cl, video_path, caption)
+    media = instagram.post_reel(cl, video_path, caption, content_type)
     media_id = str(media.id)
     instagram.post_hashtag_comment(cl, media_id, content_type)
 

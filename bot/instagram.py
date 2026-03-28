@@ -1,7 +1,9 @@
 import os
 import random
+import tempfile
 from pathlib import Path
 
+import moviepy.editor as mp
 from instagrapi import Client
 
 
@@ -34,6 +36,13 @@ _patch_instagrapi()
 IG_USERNAME = os.environ['IG_USERNAME']
 IG_PASSWORD = os.environ['IG_PASSWORD']
 SESSION_FILE = 'credentials/instagram_session.json'
+
+MUSIC_QUERIES = {
+    'cursed_image': ['phonk', 'dark trap', 'drill', 'rage'],
+    'thought_card':  ['lofi', 'ambient', 'sad lofi', 'chill'],
+    'system_log':    ['electronic', 'synthwave', 'dark ambient', 'glitch'],
+    'milestone':     ['ambient', 'ethereal', 'cinematic'],
+}
 
 HASHTAG_SETS = {
     'cursed_image': [
@@ -72,7 +81,82 @@ def get_client():
     return cl
 
 
-def post_reel(cl, video_path, caption):
+def get_music_track(cl, content_type):
+    queries = MUSIC_QUERIES.get(content_type, ['ambient'])
+    random.shuffle(queries)
+    for query in queries:
+        try:
+            print(f"  searching music: '{query}'...")
+            tracks = cl.search_music(query)
+            if tracks:
+                track = random.choice(tracks[:5])
+                print(f"  track: {track.title} — {track.display_artist}")
+                return track
+        except Exception as e:
+            print(f"  '{query}' failed: {e}")
+    print("  no music found")
+    return None
+
+
+def post_reel(cl, video_path, caption, content_type='cursed_image'):
+    track = get_music_track(cl, content_type)
+
+    if track:
+        # Bake audio ourselves + upload via clip_upload (not clip_upload_as_reel_with_music)
+        # clip_upload accepts music metadata; clip_upload_as_reel_with_music 500s on configure_to_clips
+        try:
+            print("  downloading track audio...")
+            tmp_audio_dir = Path(tempfile.gettempdir())
+            audio_path = cl.track_download_by_url(track.uri, 'unit7_track', tmp_audio_dir)
+
+            print("  baking audio into reel...")
+            highlight_ms = track.highlight_start_times_in_ms[0] if track.highlight_start_times_in_ms else 0
+            start_s = highlight_ms / 1000
+
+            video = mp.VideoFileClip(str(video_path))
+            duration_ms = int(video.duration * 1000)
+            audio = mp.AudioFileClip(str(audio_path)).subclip(start_s, start_s + video.duration)
+            merged = video.set_audio(audio)
+            merged_path = Path(tempfile.gettempdir()) / 'reel_with_audio.mp4'
+            merged.write_videofile(str(merged_path), logger=None, codec='libx264', audio_codec='aac')
+            video.close()
+            audio.close()
+
+            extra_data = {
+                "clips_audio_metadata": {
+                    "original": {"volume_level": 0.0},
+                    "song": {
+                        "volume_level": 1.0,
+                        "is_saved": "0",
+                        "artist_name": track.display_artist,
+                        "audio_asset_id": track.id,
+                        "audio_cluster_id": track.audio_cluster_id,
+                        "track_name": track.title,
+                        "is_picked_precapture": "1",
+                    },
+                },
+                "music_params": {
+                    "audio_asset_id": track.id,
+                    "audio_cluster_id": track.audio_cluster_id,
+                    "audio_asset_start_time_in_ms": highlight_ms,
+                    "derived_content_start_time_in_ms": 0,
+                    "overlap_duration_in_ms": duration_ms,
+                    "product": "story_camera_clips_v2",
+                    "song_name": track.title,
+                    "artist_name": track.display_artist,
+                    "alacorn_session_id": "null",
+                },
+            }
+            media = cl.clip_upload(merged_path, caption, extra_data=extra_data)
+            print("  posted with baked audio")
+            return media
+        except Exception as e:
+            print(f"  audio bake failed: {e}")
+            if hasattr(cl, 'last_json'):
+                print(f"  instagram response: {cl.last_json}")
+
+    # Fallback: silent reel
+    print("  posting without music...")
     return cl.clip_upload(Path(video_path), caption)
 
 
