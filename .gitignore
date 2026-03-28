@@ -1,0 +1,34 @@
+# Environment & secrets
+.env
+credentials/
+
+# Database (runtime, not committed)
+db/
+
+# Generated data & exports
+data/
+
+# Claude internal
+.claude/
+
+# Operational docs (private)
+MANUAL_STEPS.md
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temp / runtime
+*.tmp
+*.log
