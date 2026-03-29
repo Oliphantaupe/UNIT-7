@@ -98,6 +98,9 @@ Pulls fresh posts from all 15 subreddits and stores the top 50 per subreddit in 
 
 ### Kafka streaming (needs Docker)
 
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and make sure it's running
+2. Then:
+
 ```bash
 # Start Kafka locally
 cd analytics/streaming
