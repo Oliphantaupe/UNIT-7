@@ -62,11 +62,12 @@ It posts twice daily. It accumulates memory. Its worldview is built entirely fro
 UNIT-7/
 ├── main.py                        # Thin entrypoint — loads .env, calls bot/core.py
 ├── knowledge.json                 # Subreddit descriptions + music vibes for Gemini context
-├── requirements.txt
+├── requirements.txt               # Bot deps only (Render)
 ├── .env                           # Never committed
 ├── .gitignore
 ├── LICENSE
 ├── README.md
+├── CLAUDE.md
 ├── UNIT7_build_spec.md
 │
 ├── bot/
@@ -89,12 +90,14 @@ UNIT-7/
 │   └── unit7.db                   # Created at runtime (not committed)
 │
 ├── analytics/                     # Big Data school project — never deployed
-│   ├── notebook_poc.ipynb         # Databricks PySpark PoC
-│   ├── batch_refresh.py           # Weekly Spark batch pool refresh
-│   ├── export.py                  # SQLite → Parquet export
+│   ├── requirements-analytics.txt # Analytics deps (pyspark, kafka-python, pandas, etc.)
+│   ├── notebook_poc.ipynb         # Databricks PySpark PoC — subreddit analysis + ML
+│   ├── batch_refresh.py           # Weekly Spark batch pool refresh → content_pool table
+│   ├── export.py                  # SQLite → Parquet export (for Databricks ingestion)
 │   └── streaming/
-│       ├── producer.py            # Kafka Reddit producer
-│       └── consumer.py            # Spark Structured Streaming consumer
+│       ├── docker-compose.yml     # Local Kafka + Zookeeper
+│       ├── producer.py            # Kafka Reddit producer (polls every 60s)
+│       └── consumer.py            # Spark Structured Streaming → content_pool
 │
 └── dashboard/
     └── app.py                     # Streamlit analytics dashboard
@@ -297,21 +300,22 @@ No token renewals. No 60-day deadlines. The only maintenance risk is Instagram f
 
 Project subject validated. Three deliverables:
 
-### PoC + Dashboard (due April 19)
+### PoC + Dashboard (due April 19) ✓ written
 - `analytics/notebook_poc.ipynb` on Databricks Community Edition
 - PySpark analysis: subreddit score distributions, caption patterns, post timing, observation growth
-- ML bonus: regression to predict post engagement from subreddit + age + score
-- `dashboard/app.py` — Streamlit showing bot stats, top subreddits, memory timeline
+- ML bonus: Linear Regression + Random Forest to predict post engagement from subreddit + age
+- `analytics/export.py` — exports posts/observations/seen_ids to Parquet for Databricks upload
+- `dashboard/app.py` — Streamlit: post volume over time, content type mix, subreddit stats, observation timeline, post history
 
-### Data Engineering (due May 10)
-- `analytics/batch_refresh.py` — PySpark weekly pool refresh, writes top 50 posts/subreddit to SQLite
-- `analytics/export.py` — SQLite → Parquet for Databricks ingestion
-- Production-ready logging, config, modular structure (already done)
+### Data Engineering (due May 10) ✓ written
+- `analytics/batch_refresh.py` — PySpark weekly pool refresh, writes top 50 posts/subreddit to `content_pool` SQLite table
+- Has plain-Python fallback if Spark not available (`--no-spark`)
+- `analytics/requirements-analytics.txt` — analytics deps (never in main requirements.txt)
 
-### Streaming (due May 24)
+### Streaming (due May 24) ✓ written
 - `analytics/streaming/producer.py` — Kafka producer, polls Reddit every 60s, publishes new posts to `reddit_posts` topic
-- `analytics/streaming/consumer.py` — Spark Structured Streaming, scores posts in real time, writes to `content_pool` table
-- Bot reads from live-updated pool instead of hitting Reddit on each run
+- `analytics/streaming/consumer.py` — Spark Structured Streaming, re-scores posts at ingest, writes to `content_pool` table
+- `analytics/streaming/docker-compose.yml` — local Kafka + Zookeeper (Confluent 7.6.0)
 - Run locally with Docker — never deployed to Render
 
 ---
@@ -378,4 +382,4 @@ Options to explore:
 
 ---
 
-*Last updated: March 2026. Reflects actual deployed codebase.*
+*Last updated: March 29 2026. All three analytics stages written.*
