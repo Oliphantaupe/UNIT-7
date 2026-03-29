@@ -98,7 +98,7 @@ def get_music_track(cl, content_type):
     return None
 
 
-def post_reel(cl, video_path, caption, content_type='cursed_image'):
+def post_reel(cl, video_path, caption, content_type='cursed_image', thumbnail_path=None):
     track = get_music_track(cl, content_type)
 
     if track:
@@ -147,7 +147,10 @@ def post_reel(cl, video_path, caption, content_type='cursed_image'):
                     "alacorn_session_id": "null",
                 },
             }
-            media = cl.clip_upload(merged_path, caption, extra_data=extra_data)
+            kwargs = {'extra_data': extra_data}
+            if thumbnail_path:
+                kwargs['thumbnail'] = Path(thumbnail_path)
+            media = cl.clip_upload(merged_path, caption, **kwargs)
             print("  posted with baked audio")
             return media
         except Exception as e:
@@ -157,7 +160,10 @@ def post_reel(cl, video_path, caption, content_type='cursed_image'):
 
     # Fallback: silent reel
     print("  posting without music...")
-    return cl.clip_upload(Path(video_path), caption)
+    kwargs = {}
+    if thumbnail_path:
+        kwargs['thumbnail'] = Path(thumbnail_path)
+    return cl.clip_upload(Path(video_path), caption, **kwargs)
 
 
 def post_hashtag_comment(cl, media_id, content_type):
