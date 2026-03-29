@@ -1,0 +1,8 @@
+# Analytics layer — school project only, never installed on Render
+# Run: pip install -r analytics/requirements-analytics.txt
+pyspark>=3.5.0
+pandas
+pyarrow
+kafka-python
+streamlit
+altair
