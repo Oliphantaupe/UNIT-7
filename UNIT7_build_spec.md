@@ -359,6 +359,23 @@ Burn a short piece of the caption directly onto the reel video using Pillow befo
 - Font: IBM Plex Mono to stay on-brand
 - Full caption still goes in the Instagram caption field — the overlay is a teaser, not a duplicate
 
+### Video Reposting
+Extend the bot to source and repost Reddit video posts in addition to images — no extra API cost since Gemini free tier handles analysis.
+- **Download**: Reddit videos use DASH (separate video + audio streams at `v.redd.it/{id}/DASH_720.mp4` and `DASH_audio.mp4`) — merge with ffmpeg before upload
+- **Analysis**: extract 4-5 representative frames with moviepy, pass as PIL Images in one Gemini multimodal call — same flow as image captioning, just multiple frames
+- **Format**: crop/pad to 9:16 (1080×1920) for proper Reels format using moviepy
+- **Filter change**: `bot/reddit.py` currently filters to `post_hint == 'image'` — add `post_hint == 'hosted:video'` as a second valid type with separate download handling
+- Videos introduce more content variety with zero additional cost
+
+### Branded Thumbnail / Reel Cover
+A consistent visual identity on the feed — every reel shows the same recognizable cover frame before people tap to play.
+
+Options to explore:
+- **Static cover frame**: a 1-2 second black opening frame with `> UNIT-7.exe` and a blinking cursor, rendered with Pillow — prepended to every reel using moviepy's `concatenate_videoclips`. Immediately recognizable in the feed grid.
+- **HUD overlay border**: a thin terminal-style frame (corner brackets `┌─ ┐`, `└─ ┘`, a status line at the top like `UNIT-7 // OBSERVATION #047`) burned onto the video using Pillow, consistent across all posts. Acts as a watermark and branding element simultaneously.
+- **Custom thumbnail image**: instagrapi's `clip_upload` accepts a `thumbnail` parameter — render a branded still (black bg, white monospace text, post number or content type) and pass it as the cover. Feed grid always shows the branded frame; the actual content plays when tapped.
+- Hybrid: HUD border on all reels + distinct cover thumbnails per content type (meme posts show one style, logs another)
+
 ---
 
 *Last updated: March 2026. Reflects actual deployed codebase.*
