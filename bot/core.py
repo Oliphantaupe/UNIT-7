@@ -51,8 +51,16 @@ def run():
                 print("exhausted all subreddits, no valid meme found. skipping run.")
                 return
             image_path = reddit.download_image(post['url'])
+
+            # Look up any entities already known from words in the post title
+            title_words = [w.strip('.,!?\'\"()[]').lower() for w in post['title'].split() if len(w) > 3]
+            known_entities = db.get_entities_by_names(title_words)
+            if known_entities:
+                print(f"  known entities in title: {[e['name'] for e in known_entities]}")
+
             caption = gemini.generate_caption_for_image(
-                post['title'], image_path, observations, subreddit
+                post['title'], image_path, observations, subreddit,
+                entity_context=known_entities or None
             )
             post_id = post['id']
             post_title = post['title']
@@ -95,4 +103,27 @@ def run():
     observation = gemini.extract_observation(post_title, caption)
     db.log_observation(post_id, post_title, observation)
     print(f"observation logged: {observation}")
+
+    # Entity brain — only for meme posts (image is required for extraction)
+    if content_type == 'cursed_image':
+        print("extracting entities...")
+        entities = gemini.extract_entities(post_title, image_path, caption)
+        for ent in entities:
+            name = ent.get('name', '').strip().lower()
+            etype = ent.get('type', 'thing')
+            context = ent.get('context', '')
+            if not name or not context:
+                continue
+            existing = db.get_entity(name)
+            if existing:
+                updated = gemini.update_entity_understanding(
+                    name, existing['unit7_understanding'], context
+                )
+                entity_id = db.upsert_entity(name, etype, post_id, updated)
+                print(f"  entity updated: {name} (seen {existing['encounter_count'] + 1}x)")
+            else:
+                entity_id = db.upsert_entity(name, etype, post_id, context)
+                print(f"  entity logged: {name} ({etype})")
+            db.log_entity_encounter(entity_id, post_id, context)
+
     print("--- run complete ---")
