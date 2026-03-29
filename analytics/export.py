@@ -43,10 +43,10 @@ def export(output_dir: Path):
         df = pd.read_sql_query(query, conn)
         out_path = output_dir / f"{name}.parquet"
         df.to_parquet(out_path, index=False)
-        print(f"  {name}: {len(df)} rows → {out_path}")
+        print(f"  {name}: {len(df)} rows -> {out_path}")
 
     conn.close()
-    print(f"Export complete. Upload files in {output_dir}/ to Databricks DBFS.")
+    print(f"Export complete. Upload files in {output_dir}/ to Databricks DBFS (dbfs:/FileStore/unit7/).")
 
 
 if __name__ == '__main__':
