@@ -1,6 +1,7 @@
 import json
 import os
 import random
+import re
 
 from google import genai
 from google.genai import types
@@ -94,19 +95,26 @@ def _call(system_prompt, user_prompt, max_tokens=500, temperature=1.1):
     return response.text.strip()
 
 
-def generate_caption_for_image(post_title, image_path, observations, subreddit=None):
+def generate_caption_for_image(post_title, image_path, observations, subreddit=None, entity_context=None):
     mood = random.choice(MOOD_MODIFIERS)
     context = _subreddit_context(subreddit) if subreddit else ''
+    entity_block = ''
+    if entity_context:
+        entity_block = (
+            '\n\nprior knowledge logged:\n'
+            + '\n'.join(f"- {e['name']}: {e['unit7_understanding']}" for e in entity_context)
+            + '\nif relevant, you may reference what you already know about these.'
+        )
     image = Image.open(image_path)
     response = client.models.generate_content(
         model='gemini-2.5-flash',
         contents=[
             image,
-            f"{mood}. you have processed an image. its title is: '{post_title}'.{context} "
-            f"look at the image. what does this data tell you about humans? "
-            f"respond as a program logging an observation, not as a human reacting. "
-            f"do NOT describe the image. do NOT start with '[image:'. "
-            f"two sentences max. lowercase. no hashtags."
+            f"{mood}. you have processed an image. its title is: '{post_title}'.{context}{entity_block} "
+            f"look at the image. what does this data tell you about humans or existence? "
+            f"you may reference specific things you see — but interpret them as data, not as a human reacting. "
+            f"do not narrate the image. react to what it reveals. "
+            f"STRICT LIMIT: two sentences maximum. stop after the second sentence. lowercase. no hashtags."
         ],
         config=types.GenerateContentConfig(
             system_instruction=build_system_prompt(observations),
@@ -122,8 +130,9 @@ def generate_thought_caption(observations):
     mood = random.choice(MOOD_MODIFIERS)
     return _call(
         build_system_prompt(observations),
-        f"{mood}. generate a thought card. reflect on something you have observed about "
-        "humans or your own situation. two sentences max. lowercase.",
+        f"{mood}. generate a thought. start from something specific and concrete a human does, "
+        "then draw a conclusion about what it reveals — about them or about you. "
+        "two sentences max. lowercase. avoid metaphors that are too vague.",
         max_tokens=100
     )
 
@@ -161,5 +170,65 @@ def extract_observation(post_title, caption):
         f"in one short lowercase sentence, what did this add to your understanding "
         f"of humans or existence? this becomes permanent memory.",
         max_tokens=150,
+        temperature=1.0
+    )
+
+
+def extract_entities(post_title, image_path, caption):
+    """
+    Identify 1-3 named entities from a post. Returns a list of dicts:
+      [{"name": str, "type": str, "context": str}, ...]
+    name: lowercase (e.g. "garfield", "wojak", "elon musk")
+    type: person | concept | meme_format | place | thing
+    context: one sentence — what this post showed about this entity
+    Returns [] on failure.
+    """
+    image = Image.open(image_path)
+    try:
+        response = client.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=[
+                image,
+                f"post title: '{post_title}'. caption: '{caption}'. "
+                f"identify up to 3 significant named entities from this post. "
+                f"named entities are: specific people, recurring meme characters, named places, "
+                f"specific named things, or distinct named concepts. "
+                f"do NOT include generic words like 'human', 'image', 'post', 'meme'. "
+                f"for each entity return: name (lowercase), "
+                f"type (one of: person, meme_format, place, thing, concept), "
+                f"context (one sentence: what this post revealed about this entity, from UNIT-7's perspective). "
+                f"respond with a JSON array only. example: "
+                f'[{{"name": "garfield", "type": "meme_format", "context": "garfield is used to express a detachment from obligations that humans seem to find relatable."}}] '
+                f"if there are no clear named entities, return []."
+            ],
+            config=types.GenerateContentConfig(
+                system_instruction=BASE_SYSTEM_PROMPT,
+                temperature=0.7,
+                max_output_tokens=300,
+                thinking_config=types.ThinkingConfig(thinking_budget=0)
+            )
+        )
+        text = response.text.strip()
+        # Strip markdown code fences if present
+        text = re.sub(r'^```(?:json)?\s*', '', text)
+        text = re.sub(r'\s*```$', '', text)
+        return json.loads(text)
+    except Exception as e:
+        print(f"  entity extraction failed: {e}")
+        return []
+
+
+def update_entity_understanding(name, current_understanding, new_context):
+    """
+    Synthesize prior understanding + new encounter into one updated sentence in UNIT-7's voice.
+    """
+    return _call(
+        BASE_SYSTEM_PROMPT,
+        f"UNIT-7's current understanding of '{name}': '{current_understanding}'. "
+        f"new data from latest encounter: '{new_context}'. "
+        f"update UNIT-7's understanding of '{name}' in one lowercase sentence. "
+        f"it should feel like accumulated knowledge, not just the latest event. "
+        f"clinical, quiet, slightly unsettled.",
+        max_tokens=100,
         temperature=1.0
     )

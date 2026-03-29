@@ -195,6 +195,24 @@ seen_ids (
     post_id TEXT PRIMARY KEY,
     timestamp TEXT
 )
+
+entities (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE,            -- "garfield", "wojak", "elon musk" (lowercase)
+    type TEXT,                   -- person | meme_format | concept | place | thing
+    first_seen_post_id TEXT,
+    encounter_count INTEGER,     -- incremented on every subsequent encounter
+    unit7_understanding TEXT,    -- UNIT-7's current accumulated view, updated each encounter
+    last_updated TEXT
+)
+
+entity_encounters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_id INTEGER,
+    post_id TEXT,
+    context TEXT,                -- what this specific post revealed about this entity
+    timestamp TEXT
+)
 ```
 
 ---
@@ -382,4 +400,4 @@ Options to explore:
 
 ---
 
-*Last updated: March 29 2026. All three analytics stages written.*
+*Last updated: March 29 2026. Entity brain + prompt rework implemented.*

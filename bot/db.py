@@ -36,6 +36,24 @@ def init_db():
                 post_id TEXT PRIMARY KEY,
                 timestamp TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS entities (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                type TEXT,
+                first_seen_post_id TEXT,
+                encounter_count INTEGER DEFAULT 1,
+                unit7_understanding TEXT,
+                last_updated TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS entity_encounters (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                entity_id INTEGER NOT NULL,
+                post_id TEXT NOT NULL,
+                context TEXT,
+                timestamp TEXT NOT NULL
+            );
         """)
 
 
@@ -78,3 +96,53 @@ def get_total_post_count():
     with get_conn() as conn:
         row = conn.execute("SELECT COUNT(*) as cnt FROM posts").fetchone()
     return row['cnt'] if row else 0
+
+
+def get_entity(name):
+    with get_conn() as conn:
+        return conn.execute(
+            "SELECT * FROM entities WHERE name = ?", (name.lower(),)
+        ).fetchone()
+
+
+def get_entities_by_names(names):
+    """Return known entities whose name appears in the provided list of words."""
+    if not names:
+        return []
+    with get_conn() as conn:
+        placeholders = ','.join('?' for _ in names)
+        rows = conn.execute(
+            f"SELECT * FROM entities WHERE name IN ({placeholders})",
+            [n.lower() for n in names]
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def upsert_entity(name, entity_type, post_id, understanding):
+    """Insert or update an entity. Increments encounter_count on update."""
+    now = datetime.utcnow().isoformat()
+    with get_conn() as conn:
+        existing = conn.execute(
+            "SELECT id, encounter_count FROM entities WHERE name = ?", (name.lower(),)
+        ).fetchone()
+        if existing:
+            conn.execute(
+                "UPDATE entities SET encounter_count = ?, unit7_understanding = ?, last_updated = ? WHERE name = ?",
+                (existing['encounter_count'] + 1, understanding, now, name.lower())
+            )
+            return existing['id']
+        else:
+            cur = conn.execute(
+                "INSERT INTO entities (name, type, first_seen_post_id, encounter_count, unit7_understanding, last_updated) "
+                "VALUES (?, ?, ?, 1, ?, ?)",
+                (name.lower(), entity_type, post_id, understanding, now)
+            )
+            return cur.lastrowid
+
+
+def log_entity_encounter(entity_id, post_id, context):
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO entity_encounters (entity_id, post_id, context, timestamp) VALUES (?, ?, ?, ?)",
+            (entity_id, post_id, context, datetime.utcnow().isoformat())
+        )
