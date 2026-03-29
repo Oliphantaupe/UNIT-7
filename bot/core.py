@@ -87,9 +87,11 @@ def run():
     print(f"caption: {caption}")
     print("posting to instagram...")
 
+    milestone_number = (post_count + 1) if is_milestone else None
+    thumbnail_path = render.make_thumbnail(content_type, milestone_number)
     video_path = render.make_reel(image_path)
     cl = instagram.get_client()
-    media = instagram.post_reel(cl, video_path, caption, content_type)
+    media = instagram.post_reel(cl, video_path, caption, content_type, thumbnail_path=thumbnail_path)
     media_id = str(media.id)
     instagram.post_hashtag_comment(cl, media_id, content_type)
 

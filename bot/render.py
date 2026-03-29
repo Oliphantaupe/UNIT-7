@@ -66,6 +66,33 @@ def make_system_log(text):
     return path
 
 
+THUMBNAIL_LABELS = {
+    'thought_card': 'thought.',
+    'system_log':   'log.',
+    'cursed_image': 'observation.',
+    'milestone':    'milestone.',
+}
+
+
+def make_thumbnail(content_type, milestone_number=None):
+    label = THUMBNAIL_LABELS.get(content_type, 'unknown.')
+    if content_type == 'milestone' and milestone_number:
+        label = f'milestone_{milestone_number}.'
+
+    img = Image.new('RGB', (1080, 1080), color=BG_COLOR)
+    draw = ImageDraw.Draw(img)
+    font_label = _load_font(FONT_LOG, 72)
+    font_small = _load_font(FONT_LOG, 28)
+
+    draw.text((540, 480), f'> {label}', fill=TEXT_COLOR, font=font_label, anchor='mm')
+    draw.text((540, 600), 'UNIT-7', fill='#444444', font=font_small, anchor='mm')
+    draw.text((80, 970), '> _', fill=TEXT_COLOR, font=font_small)
+
+    path = os.path.join(tempfile.gettempdir(), f'thumbnail_{content_type}.jpg')
+    img.save(path, quality=95)
+    return path
+
+
 def make_reel(image_path, duration=6):
     clip = ImageClip(image_path, duration=duration)
     video_path = os.path.join(tempfile.gettempdir(), 'reel.mp4')
