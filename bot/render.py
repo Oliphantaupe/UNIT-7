@@ -67,26 +67,33 @@ def make_system_log(text):
 
 
 THUMBNAIL_LABELS = {
-    'thought_card': 'thought.',
-    'system_log':   'log.',
-    'cursed_image': 'observation.',
-    'milestone':    'milestone.',
+    'thought_card': 'thought',
+    'system_log':   'log',
+    'cursed_image': 'data',
+    'milestone':    '',
 }
 
 
 def make_thumbnail(content_type, milestone_number=None):
-    label = THUMBNAIL_LABELS.get(content_type, 'unknown.')
-    if content_type == 'milestone' and milestone_number:
-        label = f'milestone_{milestone_number}.'
+    label = THUMBNAIL_LABELS.get(content_type, '?')
+    if content_type == 'milestone':
+        label = str(milestone_number) if milestone_number else 'milestone'
 
+    text = f'> {label}'
     img = Image.new('RGB', (1080, 1080), color=BG_COLOR)
     draw = ImageDraw.Draw(img)
-    font_label = _load_font(FONT_LOG, 72)
-    font_small = _load_font(FONT_LOG, 28)
 
-    draw.text((540, 480), f'> {label}', fill=TEXT_COLOR, font=font_label, anchor='mm')
-    draw.text((540, 600), 'UNIT-7', fill='#444444', font=font_small, anchor='mm')
-    draw.text((80, 970), '> _', fill=TEXT_COLOR, font=font_small)
+    # Scale font down until text fits within 90% of canvas width
+    size = 280
+    max_width = int(1080 * 0.90)
+    while size > 40:
+        font = _load_font(FONT_LOG, size)
+        bbox = draw.textbbox((0, 0), text, font=font)
+        if (bbox[2] - bbox[0]) <= max_width:
+            break
+        size -= 10
+
+    draw.text((540, 540), text, fill=TEXT_COLOR, font=font, anchor='mm')
 
     path = os.path.join(tempfile.gettempdir(), f'thumbnail_{content_type}.jpg')
     img.save(path, quality=95)
