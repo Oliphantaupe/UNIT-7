@@ -4,7 +4,7 @@ import time
 from bot import db, gemini, hf_model, instagram, reddit, render
 
 
-CONTENT_WEIGHTS = [55, 25, 20]  # cursed_image, thought_card, system_log
+CONTENT_WEIGHTS = [80, 12, 8]  # cursed_image, thought_card, system_log
 
 LOG_CAPTIONS = [
     "running diagnostics. results inconclusive.",
