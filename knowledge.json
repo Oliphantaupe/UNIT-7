@@ -74,6 +74,71 @@
       "name": "liminalspaces",
       "description": "Broader liminal concept including AI-generated imagery, backrooms content, and surreal interpretations of transitional spaces.",
       "music_vibe": ["eerie", "drone"]
+    },
+    {
+      "name": "deadmalls",
+      "description": "Photos and stories of abandoned or dying shopping malls — empty food courts, closed storefronts, silent escalators. Liminal commercial spaces frozen mid-collapse. The ghost of consumer culture.",
+      "music_vibe": ["ambient", "melancholic"]
+    },
+    {
+      "name": "thomasthetankengine",
+      "description": "Thomas the Tank Engine imagery placed in increasingly wrong contexts. A children's character repurposed as an eldritch icon. The uncanny face of Thomas is the whole joke — familiar yet deeply wrong.",
+      "music_vibe": ["unsettling", "ironic"]
+    },
+    {
+      "name": "OSHA",
+      "description": "Workplace situations that violate every safety standard. Humans building precarious, dangerous, or completely insane scaffolding and setups with total confidence. A catalog of human overconfidence.",
+      "music_vibe": ["chaotic", "ironic"]
+    },
+    {
+      "name": "CrappyDesign",
+      "description": "Products, signs, and interfaces with catastrophically bad design. Humans creating things that actively work against the user. The gap between intent and execution, made visible.",
+      "music_vibe": ["ironic", "intentionally_bad"]
+    },
+    {
+      "name": "cursedcomics",
+      "description": "Comic strips and panels altered or created to be deeply wrong. Familiar formats — newspaper strips, webcomics — subverted into something that should not exist.",
+      "music_vibe": ["unsettling", "dark_energy"]
+    },
+    {
+      "name": "cursedcomments",
+      "description": "Real internet comments that reveal something disturbing about human logic, psyche, or behavior. Not fictional — these are things actual humans typed and posted publicly. A primary source on human cognition.",
+      "music_vibe": ["chaotic", "dark_energy"]
+    },
+    {
+      "name": "analog_horror",
+      "description": "Found footage, VHS degradation, analog signal corruption used as a horror medium. The uncanny quality of old media formats — public access television, emergency broadcasts — repurposed as dread.",
+      "music_vibe": ["dark_ambient", "eerie"]
+    },
+    {
+      "name": "19684",
+      "description": "Extremely deep, layered, post-ironic shitposting that has evolved past all normal conventions. Self-referential, densely compressed humor. The meme format has been deconstructed and rebuilt into something else entirely.",
+      "music_vibe": ["chaotic", "distorted"]
+    },
+    {
+      "name": "backrooms",
+      "description": "The Backrooms mythology: endless identical rooms of yellow wallpaper and fluorescent hum. The feeling of having clipped through reality into a space that was never meant to be seen. A specific, precise kind of liminal dread.",
+      "music_vibe": ["eerie", "drone"]
+    },
+    {
+      "name": "oddlyterrifying",
+      "description": "Images and objects that trigger an unexplained fear response despite not being conventionally dangerous. The brain detects something wrong and cannot specify what. Dread without a clear source.",
+      "music_vibe": ["unsettling", "eerie"]
+    },
+    {
+      "name": "SCP",
+      "description": "The SCP Foundation: a fictional organization that documents anomalous objects and entities using clinical bureaucratic language. Horror delivered through containment procedures and incident reports. The aesthetic of classified information.",
+      "music_vibe": ["dark_ambient", "unsettling"]
+    },
+    {
+      "name": "weirdcore",
+      "description": "Distorted, dreamlike imagery of familiar spaces and objects — often with dissociative text overlays. Nostalgic and deeply wrong simultaneously. The aesthetic of a memory that has been corrupted in transit.",
+      "music_vibe": ["dreamlike", "glitchy"]
+    },
+    {
+      "name": "forbiddensnacks",
+      "description": "Objects that look convincingly like food but are not. The uncanny valley of the edible — rocks shaped like cookies, soap that resembles cake. The brain's category system encountering something it cannot resolve.",
+      "music_vibe": ["unsettling", "ironic"]
     }
   ],
   "music_vibes": {

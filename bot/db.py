@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import os
 from datetime import datetime
@@ -54,6 +55,21 @@ def init_db():
                 context TEXT,
                 timestamp TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS corpus (
+                id TEXT PRIMARY KEY,
+                subreddit TEXT NOT NULL,
+                title TEXT NOT NULL,
+                score REAL,
+                created_utc INTEGER
+            );
+
+            CREATE TABLE IF NOT EXISTS corpus_neighbors (
+                post_id TEXT PRIMARY KEY,
+                neighbor_titles TEXT NOT NULL,
+                neighbor_subreddits TEXT NOT NULL,
+                similarity_scores TEXT NOT NULL
+            );
         """)
 
 
@@ -98,6 +114,13 @@ def get_total_post_count():
     return row['cnt'] if row else 0
 
 
+def get_all_entity_names():
+    """Return a set of all known entity names for scoring use."""
+    with get_conn() as conn:
+        rows = conn.execute("SELECT name FROM entities").fetchall()
+    return {r['name'] for r in rows}
+
+
 def get_entity(name):
     with get_conn() as conn:
         return conn.execute(
@@ -105,17 +128,18 @@ def get_entity(name):
         ).fetchone()
 
 
-def get_entities_by_names(names):
-    """Return known entities whose name appears in the provided list of words."""
-    if not names:
+def get_entities_by_names(title_text):
+    """
+    Return known entities whose name appears in the title text.
+    Handles multi-word entity names (e.g. 'elon musk', 'dark souls')
+    by checking the full title string rather than individual words.
+    """
+    if not title_text:
         return []
+    padded = f' {title_text.lower()} '
     with get_conn() as conn:
-        placeholders = ','.join('?' for _ in names)
-        rows = conn.execute(
-            f"SELECT * FROM entities WHERE name IN ({placeholders})",
-            [n.lower() for n in names]
-        ).fetchall()
-    return [dict(r) for r in rows]
+        rows = conn.execute("SELECT * FROM entities").fetchall()
+    return [dict(r) for r in rows if f' {r["name"]} ' in padded]
 
 
 def upsert_entity(name, entity_type, post_id, understanding):
@@ -146,3 +170,33 @@ def log_entity_encounter(entity_id, post_id, context):
             "INSERT INTO entity_encounters (entity_id, post_id, context, timestamp) VALUES (?, ?, ?, ?)",
             (entity_id, post_id, context, datetime.utcnow().isoformat())
         )
+
+
+def get_corpus_neighbors(post_id, subreddit, limit=5):
+    """
+    Return top-N similar posts for a given post_id.
+    First tries exact match in corpus_neighbors (precomputed embeddings).
+    Falls back to top posts by score from same subreddit in corpus table.
+    Returns {"titles": [...], "subreddits": [...]} or None.
+    """
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT neighbor_titles, neighbor_subreddits FROM corpus_neighbors WHERE post_id = ?",
+            (post_id,)
+        ).fetchone()
+        if row:
+            titles = json.loads(row['neighbor_titles'])[:limit]
+            subs = json.loads(row['neighbor_subreddits'])[:limit]
+            return {'titles': titles, 'subreddits': subs}
+
+        # Fallback: top posts from same subreddit
+        rows = conn.execute(
+            "SELECT title, subreddit FROM corpus WHERE subreddit = ? AND id != ? ORDER BY score DESC LIMIT ?",
+            (subreddit.lower(), post_id, limit)
+        ).fetchall()
+    if not rows:
+        return None
+    return {
+        'titles': [r['title'] for r in rows],
+        'subreddits': [r['subreddit'] for r in rows],
+    }

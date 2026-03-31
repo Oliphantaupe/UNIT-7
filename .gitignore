@@ -8,6 +8,9 @@ db/
 # Generated data & exports
 data/
 
+# Local model weights (hosted on HuggingFace Hub — run analytics/finetune.py to rebuild)
+models/
+
 # Claude internal
 .claude/
 

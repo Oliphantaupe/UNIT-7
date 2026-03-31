@@ -1,7 +1,7 @@
 import random
 import time
 
-from bot import db, gemini, instagram, reddit, render
+from bot import db, gemini, hf_model, instagram, reddit, render
 
 
 CONTENT_WEIGHTS = [55, 25, 20]  # cursed_image, thought_card, system_log
@@ -46,21 +46,29 @@ def run():
         print(f"content type selected: {content_type}")
 
         if content_type == 'cursed_image':
-            post, subreddit = reddit.find_meme(seen_ids)
+            post, subreddit = reddit.find_meme(seen_ids, known_entity_names=db.get_all_entity_names())
             if not post:
                 print("exhausted all subreddits, no valid meme found. skipping run.")
                 return
             image_path = reddit.download_image(post['url'])
 
-            # Look up any entities already known from words in the post title
-            title_words = [w.strip('.,!?\'\"()[]').lower() for w in post['title'].split() if len(w) > 3]
-            known_entities = db.get_entities_by_names(title_words)
+            # Look up any entities already known from the post title (full-text, multi-word aware)
+            known_entities = db.get_entities_by_names(post['title'])
             if known_entities:
                 print(f"  known entities in title: {[e['name'] for e in known_entities]}")
 
+            corpus_ctx = db.get_corpus_neighbors(post['id'], subreddit)
+            style_seed = ''
+            if corpus_ctx:
+                style_seed = hf_model.generate_style_seed(post['title'], subreddit, corpus_ctx)
+                if style_seed:
+                    print(f'  style seed: {style_seed[:80]}...')
+
             caption = gemini.generate_caption_for_image(
                 post['title'], image_path, observations, subreddit,
-                entity_context=known_entities or None
+                entity_context=known_entities or None,
+                corpus_context=corpus_ctx,
+                style_seed=style_seed or None
             )
             post_id = post['id']
             post_title = post['title']
@@ -124,7 +132,10 @@ def run():
                 entity_id = db.upsert_entity(name, etype, post_id, updated)
                 print(f"  entity updated: {name} (seen {existing['encounter_count'] + 1}x)")
             else:
-                entity_id = db.upsert_entity(name, etype, post_id, context)
+                understanding = gemini.generate_first_entity_understanding(
+                    name, etype, context, subreddit=subreddit
+                )
+                entity_id = db.upsert_entity(name, etype, post_id, understanding or context)
                 print(f"  entity logged: {name} ({etype})")
             db.log_entity_encounter(entity_id, post_id, context)
 
