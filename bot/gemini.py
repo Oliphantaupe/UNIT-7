@@ -155,8 +155,8 @@ def generate_thought_caption(observations):
         build_system_prompt(observations),
         f"{mood}. generate a thought. start from something specific and concrete a human does, "
         "then draw a conclusion about what it reveals — about them or about you. "
-        "two sentences max. lowercase. avoid metaphors that are too vague.",
-        max_tokens=100
+        "two sentences max. each sentence under 120 characters. lowercase. no metaphors that are too vague.",
+        max_tokens=80
     )
 
 
@@ -168,8 +168,8 @@ def generate_system_log(observations):
         "each line is a key: value pair. "
         "possible keys: status, mood, humans_observed, last_error, "
         "current_hypothesis, recommended_action, note, process_unknown. "
-        "keep each line short — max 35 characters. lowercase. slightly unhinged.",
-        max_tokens=180
+        "strict limit: each line max 32 characters total including the key. lowercase. slightly unhinged.",
+        max_tokens=160
     )
 
 
