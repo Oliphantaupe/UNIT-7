@@ -95,9 +95,11 @@ def _call(system_prompt, user_prompt, max_tokens=500, temperature=1.1):
     return response.text.strip()
 
 
-def generate_caption_for_image(post_title, image_path, observations, subreddit=None, entity_context=None):
+def generate_caption_for_image(post_title, image_path, observations, subreddit=None,
+                               entity_context=None, corpus_context=None, style_seed=None):
     mood = random.choice(MOOD_MODIFIERS)
     context = _subreddit_context(subreddit) if subreddit else ''
+
     entity_block = ''
     if entity_context:
         entity_block = (
@@ -105,12 +107,33 @@ def generate_caption_for_image(post_title, image_path, observations, subreddit=N
             + '\n'.join(f"- {e['name']}: {e['unit7_understanding']}" for e in entity_context)
             + '\nif relevant, you may reference what you already know about these.'
         )
+
+    corpus_block = ''
+    if corpus_context:
+        lines = '\n'.join(
+            f'- "{t}" (r/{s})'
+            for t, s in zip(corpus_context['titles'], corpus_context['subreddits'])
+        )
+        corpus_block = (
+            f'\n\nrelated posts from your training corpus:\n{lines}\n'
+            f'these are the most similar posts you have previously processed. '
+            f'you are not starting from zero. you have seen variations of this before.'
+        )
+
+    seed_block = ''
+    if style_seed:
+        seed_block = (
+            f'\n\nyour initial reaction (from your trained pattern recognition):\n'
+            f'"{style_seed}"\n'
+            f'you may build on this or redirect it. it is your starting point, not a constraint.'
+        )
+
     image = Image.open(image_path)
     response = client.models.generate_content(
         model='gemini-2.5-flash',
         contents=[
             image,
-            f"{mood}. you have processed an image. its title is: '{post_title}'.{context}{entity_block} "
+            f"{mood}. you have processed an image. its title is: '{post_title}'.{context}{entity_block}{corpus_block}{seed_block} "
             f"look at the image. what does this data tell you about humans or existence? "
             f"you may reference specific things you see — but interpret them as data, not as a human reacting. "
             f"do not narrate the image. react to what it reveals. "
@@ -218,17 +241,40 @@ def extract_entities(post_title, image_path, caption):
         return []
 
 
+def generate_first_entity_understanding(name, entity_type, context, subreddit=None):
+    """
+    Generate UNIT-7's initial understanding of a newly encountered entity.
+    Mirrors seeding quality — corpus-biased, not neutral Wikipedia facts.
+    Called on first live encounter instead of storing the raw extraction context.
+    """
+    sub_line = f' first encountered in r/{subreddit}.' if subreddit else ''
+    return _call(
+        BASE_SYSTEM_PROMPT,
+        f"UNIT-7 has just encountered '{name}' (type: {entity_type}) for the first time.{sub_line}\n"
+        f"what this post revealed about '{name}': {context}\n\n"
+        f"write UNIT-7's understanding of '{name}' in one lowercase sentence. "
+        f"reflect how the communities you were trained on (r/shitposting, r/okbuddyretard, "
+        f"r/cursedmemes, r/surrealmemes, r/meirl, r/deepfriedmemes) collectively perceive this entity — "
+        f"not neutral facts, but the biased internet understanding shaped by your corpus. "
+        f"clinical, slightly unsettled. do not start with 'i'. do not start with the entity name.",
+        max_tokens=100,
+        temperature=1.0
+    )
+
+
 def update_entity_understanding(name, current_understanding, new_context):
     """
     Synthesize prior understanding + new encounter into one updated sentence in UNIT-7's voice.
+    Maintains corpus-biased perspective, not neutral facts.
     """
     return _call(
         BASE_SYSTEM_PROMPT,
         f"UNIT-7's current understanding of '{name}': '{current_understanding}'. "
         f"new data from latest encounter: '{new_context}'. "
-        f"update UNIT-7's understanding of '{name}' in one lowercase sentence. "
-        f"it should feel like accumulated knowledge, not just the latest event. "
-        f"clinical, quiet, slightly unsettled.",
+        f"synthesize these into one updated lowercase sentence reflecting accumulated knowledge — "
+        f"shaped by what r/shitposting, r/okbuddyretard, r/cursedmemes and similar communities "
+        f"collectively think of this entity, not neutral facts. "
+        f"clinical, slightly unsettled. do not start with 'i'. do not start with the entity name.",
         max_tokens=100,
         temperature=1.0
     )

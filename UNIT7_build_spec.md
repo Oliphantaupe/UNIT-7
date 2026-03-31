@@ -23,6 +23,7 @@ It posts twice daily. It accumulates memory. Its worldview is built entirely fro
 | Video rendering | MoviePy | Still image → MP4 reel, libx264 |
 | Memory & storage | SQLite | Local, no external service, Spark-readable |
 | Scheduling | Render cron job | `0 9,19 * * *` — 9 AM and 7 PM UTC |
+| Style draft model | DistilGPT-2 fine-tuned | Local transformers.pipeline, loaded from HuggingFace Hub |
 | Analytics (school) | PySpark on Databricks CE | Free, not deployed to Render |
 | Dashboard (school) | Streamlit | Free, Streamlit Community Cloud |
 | Streaming (school) | Kafka + Spark Structured Streaming | Local Docker only |
@@ -48,6 +49,11 @@ It posts twice daily. It accumulates memory. Its worldview is built entirely fro
 - No account or API key needed
 - Public endpoint: `https://www.reddit.com/r/{subreddit}/hot.json`
 
+**HuggingFace Hub**
+- Fine-tuned DistilGPT-2 hosted at `Oliphantaupe/unit7-distilgpt2`
+- Loaded locally via `transformers.pipeline` — no Inference API needed
+- Credentials: `HF_MODEL_ID` (model repo ID)
+
 ### School project only (never on Render)
 
 - Databricks Community Edition (free) — PySpark notebooks
@@ -60,10 +66,10 @@ It posts twice daily. It accumulates memory. Its worldview is built entirely fro
 
 ```
 UNIT-7/
-├── main.py                        # Thin entrypoint — loads .env, calls bot/core.py
-├── knowledge.json                 # Subreddit descriptions + music vibes for Gemini context
-├── requirements.txt               # Bot deps only (Render)
-├── .env                           # Never committed
+├── main.py                              # Thin entrypoint — loads .env, calls bot/core.py
+├── knowledge.json                       # Subreddit descriptions + music vibes for Gemini context
+├── requirements.txt                     # Bot deps only (Render)
+├── .env                                 # Never committed
 ├── .gitignore
 ├── LICENSE
 ├── README.md
@@ -72,35 +78,49 @@ UNIT-7/
 │
 ├── bot/
 │   ├── __init__.py
-│   ├── core.py                    # Main run() — orchestrates everything
-│   ├── db.py                      # All SQLite reads/writes
-│   ├── reddit.py                  # Scraping, scoring, downloading
-│   ├── gemini.py                  # All Gemini API calls
-│   ├── render.py                  # Pillow image rendering + MoviePy reel
-│   └── instagram.py               # instagrapi client + runtime patch
+│   ├── core.py                          # Main run() — orchestrates everything
+│   ├── db.py                            # All SQLite reads/writes
+│   ├── reddit.py                        # Scraping, scoring, downloading
+│   ├── gemini.py                        # All Gemini API calls
+│   ├── hf_model.py                      # Local DistilGPT-2 style draft via transformers.pipeline
+│   ├── render.py                        # Pillow image rendering + MoviePy reel
+│   └── instagram.py                     # instagrapi client + runtime patch
 │
 ├── fonts/
-│   ├── SpaceMono-Regular.ttf      # Thought cards
-│   └── IBMPlexMono-Regular.ttf    # System logs
+│   ├── SpaceMono-Regular.ttf            # Thought cards
+│   └── IBMPlexMono-Regular.ttf          # System logs
 │
 ├── credentials/
-│   └── instagram_session.json     # Saved after first login (not committed)
+│   └── instagram_session.json           # Saved after first login (not committed)
 │
 ├── db/
-│   └── unit7.db                   # Created at runtime (not committed)
+│   └── unit7.db                         # Created at runtime (not committed)
 │
-├── analytics/                     # Big Data school project — never deployed
-│   ├── requirements-analytics.txt # Analytics deps (pyspark, kafka-python, pandas, etc.)
-│   ├── notebook_poc.ipynb         # Databricks PySpark PoC — subreddit analysis + ML
-│   ├── batch_refresh.py           # Weekly Spark batch pool refresh → content_pool table
-│   ├── export.py                  # SQLite → Parquet export (for Databricks ingestion)
+├── data/
+│   ├── parquet/
+│   │   └── corpus.parquet               # Full corpus export (21,544 posts)
+│   ├── faiss_index.bin                  # Precomputed FAISS index for title embeddings
+│   ├── training_data.jsonl              # Synthetic UNIT-7 training examples (8,000)
+│   ├── training_data_train.jsonl        # 90% split for fine-tuning
+│   └── training_data_val.jsonl          # 10% split for validation
+│
+├── analytics/                           # Big Data school project — never deployed
+│   ├── requirements-analytics.txt       # Analytics deps (pyspark, sentence-transformers, etc.)
+│   ├── build_corpus.py                  # Scrapes 28 subreddits → corpus.parquet + SQLite
+│   ├── build_embeddings.py              # Sentence-transformer embeddings + FAISS → corpus_neighbors
+│   ├── generate_training_data.py        # Gemini batch → synthetic UNIT-7 training data
+│   ├── finetune.py                      # Fine-tune distilgpt2 locally → upload to HF Hub
+│   ├── seed_entities.py                 # Pre-seed entity table with corpus-biased knowledge
+│   ├── notebook_poc.ipynb               # Databricks PySpark PoC — subreddit analysis + ML
+│   ├── batch_refresh.py                 # Weekly Spark batch pool refresh → content_pool table
+│   ├── export.py                        # SQLite → Parquet export (for Databricks ingestion)
 │   └── streaming/
-│       ├── docker-compose.yml     # Local Kafka + Zookeeper
-│       ├── producer.py            # Kafka Reddit producer (polls every 60s)
-│       └── consumer.py            # Spark Structured Streaming → content_pool
+│       ├── docker-compose.yml           # Local Kafka + Zookeeper
+│       ├── producer.py                  # Kafka Reddit producer (polls every 60s)
+│       └── consumer.py                  # Spark Structured Streaming → content_pool
 │
 └── dashboard/
-    └── app.py                     # Streamlit analytics dashboard
+    └── app.py                           # Streamlit analytics dashboard
 ```
 
 ---
@@ -111,6 +131,7 @@ UNIT-7/
 GEMINI_API_KEY=AIza...
 IG_USERNAME=unit7_handle
 IG_PASSWORD=...
+HF_MODEL_ID=Oliphantaupe/unit7-distilgpt2
 UNIT7_DB_PATH=db/unit7.db         # Optional — defaults to db/unit7.db
 ```
 
@@ -125,6 +146,8 @@ Pillow
 python-dotenv
 instagrapi
 moviepy
+transformers
+torch
 ```
 
 ---
@@ -136,38 +159,52 @@ Each run does one thing: pick a content type, generate a post, publish it, store
 ```
 main.py
   └── bot/core.py run()
-        ├── db.init_db()                         create tables if not exists
-        ├── db.get_seen_ids()                     deduplication set
-        ├── db.get_recent_observations(12)        UNIT-7's memory → injected into every prompt
-        ├── db.get_total_post_count()             milestone detection
+        ├── db.init_db()                          create tables if not exists
+        ├── db.get_seen_ids()                      deduplication set
+        ├── db.get_recent_observations(12)         UNIT-7's rolling memory → injected into every prompt
+        ├── db.get_total_post_count()              milestone detection
         │
         ├── pick content type (weighted random)
         │     cursed_image 55% / thought_card 25% / system_log 20%
         │     milestone every 50 posts
         │
         ├── if cursed_image:
-        │     reddit.find_meme(seen_ids)          shuffles all 15 subreddits until one yields a valid post
+        │     reddit.find_meme(seen_ids)           shuffles all 28 subreddits until one yields a valid post
         │     reddit.download_image(url)
-        │     gemini.generate_caption_for_image() multimodal — Gemini sees the image + subreddit context
+        │     db.get_entities_by_names(title_words) look up pre-seeded or accumulated entity knowledge
+        │     db.get_corpus_neighbors(post_id)     find 5 most similar posts UNIT-7 "has seen before"
+        │     hf_model.generate_style_seed()       fine-tuned DistilGPT-2 draft reaction sentence
+        │     gemini.generate_caption_for_image()  multimodal: image + title + entities + neighbors + draft
+        │     → entity brain: extract, upsert, log encounters
         │
         ├── if thought_card:
         │     gemini.generate_thought_caption()
-        │     render.make_thought_card()          white Space Mono on black, blinking cursor
+        │     render.make_thought_card()           white Space Mono on black, blinking cursor
         │
         ├── if system_log:
-        │     gemini.generate_system_log()        6 key:value lines, terminal format
-        │     render.make_system_log()            white IBM Plex Mono on black, blinking cursor
+        │     gemini.generate_system_log()         6 key:value lines, terminal format
+        │     render.make_system_log()             white IBM Plex Mono on black, blinking cursor
         │
-        ├── render.make_reel()                    ImageClip → MP4, 6s, libx264, no audio
-        ├── instagram.get_client()                loads session or logs in fresh
-        ├── instagram.post_reel()                 cl.clip_upload()
-        ├── instagram.post_hashtag_comment()      content-type matched hashtag set
+        ├── render.make_reel()                     ImageClip → MP4, 6s, libx264, no audio
+        ├── instagram.get_client()                 loads session or logs in fresh
+        ├── instagram.post_reel()                  cl.clip_upload()
+        ├── instagram.post_hashtag_comment()       content-type matched hashtag set
         │
-        ├── db.log_post()                         id, type, caption, subreddit, reddit_score, timestamp
+        ├── db.log_post()                          id, type, caption, subreddit, reddit_score, timestamp
         │
-        ├── gemini.extract_observation()          one sentence: what did UNIT-7 learn?
-        └── db.log_observation()                  permanent memory
+        ├── gemini.extract_observation()           one sentence: what did UNIT-7 learn?
+        └── db.log_observation()                   permanent memory
 ```
+
+### Hybrid Inference Pipeline (cursed_image only)
+
+UNIT-7's captions are not improvised from scratch. They are shaped by three layers of prior data:
+
+1. **Corpus RAG** — `corpus_neighbors` table holds the 5 most similar posts (by title embedding) that UNIT-7 has "previously processed." Gemini sees these as context: *you are not starting from zero.*
+2. **Style draft** — Fine-tuned DistilGPT-2 (`Oliphantaupe/unit7-distilgpt2`, 82M params) generates a first-draft reaction sentence given the title + source subreddit + neighbor context. Trained on 8,000 synthetic UNIT-7 observations generated via Gemini batch.
+3. **Entity memory** — Pre-seeded knowledge of ~63 common internet entities (people, memes, institutions, concepts) shaped by how UNIT-7's training communities (r/shitposting, r/okbuddyretard, etc.) perceive them. Accumulated live on every meme post encounter.
+
+Gemini receives all three layers and synthesizes the final caption. If the HF model is unavailable, Gemini generates fine without the style draft — graceful degradation by design.
 
 ---
 
@@ -200,7 +237,7 @@ entities (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT UNIQUE,            -- "garfield", "wojak", "elon musk" (lowercase)
     type TEXT,                   -- person | meme_format | concept | place | thing
-    first_seen_post_id TEXT,
+    first_seen_post_id TEXT,     -- 'seed' for pre-seeded entities
     encounter_count INTEGER,     -- incremented on every subsequent encounter
     unit7_understanding TEXT,    -- UNIT-7's current accumulated view, updated each encounter
     last_updated TEXT
@@ -213,13 +250,31 @@ entity_encounters (
     context TEXT,                -- what this specific post revealed about this entity
     timestamp TEXT
 )
+
+corpus (
+    id TEXT PRIMARY KEY,         -- Reddit post ID
+    subreddit TEXT,
+    title TEXT,
+    url TEXT,
+    upvotes INTEGER,
+    comments INTEGER,
+    score REAL,
+    created_utc REAL
+)
+
+corpus_neighbors (
+    post_id TEXT PRIMARY KEY,
+    neighbor_titles TEXT,        -- JSON array of 5 titles
+    neighbor_subreddits TEXT,    -- JSON array of 5 subreddit names
+    similarity_scores TEXT       -- JSON array of 5 float scores
+)
 ```
 
 ---
 
 ## Content Sources
 
-### Subreddits (15)
+### Subreddits (28)
 
 | Subreddit | Vibe |
 |---|---|
@@ -238,6 +293,19 @@ entity_encounters (
 | terriblefacebookmemes | Parallel internet culture |
 | liminalspace | Transitional spaces, eerie familiarity |
 | liminalspaces | Broader liminal including AI and backrooms |
+| deadmalls | Abandoned retail, late capitalism melancholy |
+| thomasthetankengine | Children's content as existential horror |
+| OSHA | Safety violations as dark comedy |
+| CrappyDesign | Design failures revealing human logic |
+| cursedcomics | Comics that violate expected narrative structure |
+| cursedcomments | Out-of-context human utterances |
+| analog_horror | Found-footage dread, retro aesthetic |
+| 19684 | Hyper-abstract surrealist humor |
+| backrooms | Liminal geometry, reality-clipping dread |
+| oddlyterrifying | Familiar things made wrong |
+| SCP | Bureaucratic documentation of the impossible |
+| weirdcore | Dreamlike unease, childhood memory corrupted |
+| forbiddensnacks | Objects that shouldn't be food but look like it |
 
 ### Post Scoring
 
@@ -276,9 +344,16 @@ Think: Robot Rick from Rick and Morty, if he had a very understated Instagram ac
 - Occasional system-speak: "this has been logged", "flagged for further review", "process unknown"
 - References accumulated observations when natural
 
-### Memory System
+### Memory System (Three Layers)
 
+**Layer 1 — Rolling observations (12 most recent)**
 After every post, Gemini extracts a one-sentence observation. The last 12 are injected into every future prompt. The worldview accumulates.
+
+**Layer 2 — Entity brain (63 pre-seeded + live accumulation)**
+UNIT-7 has baseline knowledge of ~63 common internet entities — shaped by how r/shitposting, r/okbuddyretard, r/cursedmemes etc. collectively perceive them. Not neutral. Biased by the corpus. On every meme post, entities are extracted, their understanding updated, encounters logged.
+
+**Layer 3 — Corpus RAG (21,544 posts, FAISS-indexed)**
+Every meme post retrieves the 5 most similar titles from the corpus. Gemini is told: *you are not starting from zero. you have seen variations of this before.* The fine-tuned model also generates a first-draft reaction using these neighbors as context.
 
 ```
 post 1:   "humans document their failures and share them willingly."
@@ -307,8 +382,10 @@ Both generated post types use the same terminal aesthetic:
 3. **Build command:** `pip install -r requirements.txt`
 4. **Start command:** `python main.py`
 5. **Schedule:** `0 9,19 * * *`
-6. **Environment variables:** `GEMINI_API_KEY`, `IG_USERNAME`, `IG_PASSWORD`, `UNIT7_DB_PATH=/data/unit7.db`
+6. **Environment variables:** `GEMINI_API_KEY`, `IG_USERNAME`, `IG_PASSWORD`, `HF_MODEL_ID`, `UNIT7_DB_PATH=/data/unit7.db`
 7. **Persistent Disk:** mount at `/data`, 1 GB (~$0.25/month) — keeps SQLite alive between runs
+
+Note: `HF_MODEL_ID` enables the fine-tuned style draft. The model loads on first run and is cached in memory for the session. If unset, the bot degrades gracefully — Gemini still generates without the draft.
 
 No token renewals. No 60-day deadlines. The only maintenance risk is Instagram flagging Render's IP — fix by logging in manually once from a browser.
 
@@ -317,6 +394,14 @@ No token renewals. No 60-day deadlines. The only maintenance risk is Instagram f
 ## Big Data Layer (School Project — not deployed)
 
 Project subject validated. Three deliverables:
+
+### Corpus + Fine-Tuning Pipeline ✅ complete
+
+1. **`analytics/build_corpus.py`** — scrapes 28 subreddits via Reddit public JSON API. 21,544 posts collected. Output: `data/parquet/corpus.parquet` + `corpus` SQLite table.
+2. **`analytics/build_embeddings.py`** — embeds all titles with `sentence-transformers/all-MiniLM-L6-v2`, builds FAISS IndexFlatIP, precomputes top-5 neighbors per post. Output: `corpus_neighbors` SQLite table + `data/faiss_index.bin`.
+3. **`analytics/generate_training_data.py`** — stratified sample of 8,000 titles across 28 subreddits. Gemini generates synthetic UNIT-7 observations. Output: `data/training_data.jsonl` (+ train/val splits).
+4. **`analytics/finetune.py`** — fine-tunes distilgpt2 (82M params) locally on RTX 4080. 3 epochs, ~103 seconds. Final eval loss: 2.052. Uploaded to `Oliphantaupe/unit7-distilgpt2`.
+5. **`analytics/seed_entities.py`** — pre-seeds entity table with corpus-biased knowledge of 63 entities. One-time run; live entity brain builds on top.
 
 ### PoC + Dashboard (due April 19) ✓ written
 - `analytics/notebook_poc.ipynb` on Databricks Community Edition
@@ -389,15 +474,6 @@ Extend the bot to source and repost Reddit video posts in addition to images —
 - **Filter change**: `bot/reddit.py` currently filters to `post_hint == 'image'` — add `post_hint == 'hosted:video'` as a second valid type with separate download handling
 - Videos introduce more content variety with zero additional cost
 
-### Branded Thumbnail / Reel Cover
-A consistent visual identity on the feed — every reel shows the same recognizable cover frame before people tap to play.
-
-Options to explore:
-- **Static cover frame**: a 1-2 second black opening frame with `> UNIT-7.exe` and a blinking cursor, rendered with Pillow — prepended to every reel using moviepy's `concatenate_videoclips`. Immediately recognizable in the feed grid.
-- **HUD overlay border**: a thin terminal-style frame (corner brackets `┌─ ┐`, `└─ ┘`, a status line at the top like `UNIT-7 // OBSERVATION #047`) burned onto the video using Pillow, consistent across all posts. Acts as a watermark and branding element simultaneously.
-- **Custom thumbnail image**: instagrapi's `clip_upload` accepts a `thumbnail` parameter — render a branded still (black bg, white monospace text, post number or content type) and pass it as the cover. Feed grid always shows the branded frame; the actual content plays when tapped.
-- Hybrid: HUD border on all reels + distinct cover thumbnails per content type (meme posts show one style, logs another)
-
 ---
 
-*Last updated: March 29 2026. Entity brain + prompt rework implemented.*
+*Last updated: March 31 2026. Corpus RAG + fine-tuned model + entity seeding fully implemented.*
