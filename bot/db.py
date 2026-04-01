@@ -215,6 +215,17 @@ def upsert_entity(name, entity_type, post_id, understanding):
             return cur.lastrowid
 
 
+def get_entity_encounters(entity_id, limit=3):
+    """Return the last N encounter contexts for a specific entity."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT context FROM entity_encounters WHERE entity_id = ? "
+            "ORDER BY timestamp DESC LIMIT ?",
+            (entity_id, limit)
+        ).fetchall()
+    return [r['context'] for r in rows]
+
+
 def log_entity_encounter(entity_id, post_id, context):
     with get_conn() as conn:
         conn.execute(
