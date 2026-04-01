@@ -19,17 +19,17 @@ def run():
     db.init_db()
 
     seen_ids = db.get_seen_ids()
-    observations = db.get_recent_observations(n=12)
+    personality = db.get_personality()
     post_count = db.get_total_post_count()
 
     print(f"total posts so far: {post_count}")
-    print(f"observations loaded: {len(observations)}")
+    print(f"personality version: {personality['version'] if personality else 'initial'}")
 
     is_milestone = post_count > 0 and (post_count + 1) % 50 == 0
 
     if is_milestone:
         print(f"milestone post: {post_count + 1}")
-        text = gemini.generate_milestone_caption(observations, post_count + 1)
+        text = gemini.generate_milestone_caption(personality, post_count + 1)
         image_path = render.make_thought_card(text)
         caption = text
         post_id = f"milestone_{post_count + 1}_{int(time.time())}"
@@ -65,7 +65,7 @@ def run():
                     print(f'  style seed: {style_seed[:80]}...')
 
             caption = gemini.generate_caption_for_image(
-                post['title'], image_path, observations, subreddit,
+                post['title'], image_path, personality, subreddit,
                 entity_context=known_entities or None,
                 corpus_context=corpus_ctx,
                 style_seed=style_seed or None
@@ -75,7 +75,7 @@ def run():
             reddit_score = post['score']
 
         elif content_type == 'thought_card':
-            text = gemini.generate_thought_caption(observations)
+            text = gemini.generate_thought_caption(personality)
             image_path = render.make_thought_card(text)
             caption = text
             post_id = f"thought_{int(time.time())}"
@@ -84,7 +84,7 @@ def run():
             reddit_score = None
 
         elif content_type == 'system_log':
-            log_text = gemini.generate_system_log(observations)
+            log_text = gemini.generate_system_log(personality)
             image_path = render.make_system_log(log_text)
             caption = random.choice(LOG_CAPTIONS)
             post_id = f"log_{int(time.time())}"
@@ -113,6 +113,16 @@ def run():
     observation = gemini.extract_observation(post_title, caption)
     db.log_observation(post_id, post_title, observation)
     print(f"observation logged: {observation}")
+
+    # Evolve personality every 14 posts
+    if (post_count + 1) % 14 == 0:
+        print("evolving personality...")
+        recent_obs = db.get_observations_for_evolution(14)
+        top_entities = db.get_top_entities(10)
+        new_text = gemini.evolve_personality(personality, recent_obs, top_entities)
+        version = db.save_personality(new_text, post_count + 1)
+        print(f"  personality evolved to v{version}")
+        print(f"  {new_text[:120]}...")
 
     # Entity brain — only for meme posts (image is required for extraction)
     if content_type == 'cursed_image':

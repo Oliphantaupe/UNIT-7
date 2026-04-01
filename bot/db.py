@@ -70,6 +70,14 @@ def init_db():
                 neighbor_subreddits TEXT NOT NULL,
                 similarity_scores TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS personality (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                version INTEGER NOT NULL,
+                text TEXT NOT NULL,
+                post_count INTEGER NOT NULL,
+                updated_at TEXT NOT NULL
+            );
         """)
 
 
@@ -112,6 +120,49 @@ def get_total_post_count():
     with get_conn() as conn:
         row = conn.execute("SELECT COUNT(*) as cnt FROM posts").fetchone()
     return row['cnt'] if row else 0
+
+
+def get_personality():
+    """Return the latest personality state, or None if none exists yet."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM personality ORDER BY version DESC LIMIT 1"
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def save_personality(text, post_count):
+    """Insert a new personality version. Returns the new version number."""
+    now = datetime.utcnow().isoformat()
+    with get_conn() as conn:
+        row = conn.execute("SELECT MAX(version) as v FROM personality").fetchone()
+        version = (row['v'] or 0) + 1
+        conn.execute(
+            "INSERT INTO personality (version, text, post_count, updated_at) VALUES (?, ?, ?, ?)",
+            (version, text, post_count, now)
+        )
+    return version
+
+
+def get_observations_for_evolution(n=14):
+    """Return the last N observations for personality evolution."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT text FROM observations ORDER BY timestamp DESC LIMIT ?", (n,)
+        ).fetchall()
+    return [r['text'] for r in reversed(rows)]
+
+
+def get_top_entities(limit=10):
+    """Return top entities by encounter count, excluding unencountered seeds."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT name, encounter_count, unit7_understanding FROM entities "
+            "WHERE first_seen_post_id != 'seed' OR encounter_count > 1 "
+            "ORDER BY encounter_count DESC LIMIT ?",
+            (limit,)
+        ).fetchall()
+    return [dict(r) for r in rows]
 
 
 def get_all_entity_names():

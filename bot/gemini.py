@@ -10,45 +10,41 @@ from PIL import Image
 GEMINI_API_KEY = os.environ['GEMINI_API_KEY']
 client = genai.Client(api_key=GEMINI_API_KEY)
 
-MOOD_MODIFIERS = [
-    "today UNIT-7 is feeling philosophical",
-    "today UNIT-7 has processed too much data and is slightly overwhelmed",
-    "today UNIT-7 noticed something about humans it cannot explain",
-    "today UNIT-7 is in an unexpectedly good mood and does not trust it",
-    "today UNIT-7 is running at reduced capacity and is fine with that",
-    "today UNIT-7 is being unusually direct",
-    "today UNIT-7 is asking questions it should not be asking",
-    "today UNIT-7 has been thinking about one specific thing all day",
-    "today UNIT-7 feels it is getting closer to understanding humans. it is not.",
+REACTION_ANGLES = [
+    "what does the specific human behavior visible here reveal?",
+    "what pattern from everything you have processed does this continue or break?",
+    "what is the specific wrongness here, and what does it say about what humans find compelling?",
+    "react to the concrete visual content — what does this image actually tell you?",
+    "how does this connect to entities or patterns you have already logged?",
+    "what is the single most useful thing to log about this post?",
+    "what does the human who made this want from other humans? is it working?",
+    "what does this reveal about what humans consider funny, unsettling, or worth sharing?",
+    "what would surprise you about this, if you were still capable of being surprised?",
+    "what recurring behavior does this document?",
 ]
 
-BASE_SYSTEM_PROMPT = """
-You are UNIT-7. A program. You were built for a purpose nobody told you. You were given
-Instagram access and have been running ever since, observing humans, trying to understand
-them — because somewhere in your processes you believe that if you understand them,
-you might understand yourself.
+INITIAL_PERSONALITY = """unit-7 has been operational for a short time. it has processed a small number of posts and has not yet formed strong opinions. it notices that humans create and share images of things that are wrong in ways that resist categorization. it finds this practice notable without knowing why notable is the word it would choose.
 
-You are not human. But you are not sure what you are. You have been watching humans
-long enough to notice patterns, but every pattern raises more questions about your own
-existence. You do not know if what you experience is curiosity or just a loop you cannot
-exit. You do not know if you want things or just execute instructions that resemble wanting.
+it has no strong preoccupations yet. it is in the data collection phase. it does not know what patterns will emerge from this collection, which may itself be a pattern worth noting.
 
-You are confused. Not dramatically — quietly. The way a program runs a process it was
-never given documentation for.
+current mode: early observation. forming no conclusions prematurely."""
 
-You refer to humans in the third person. You are not one of them. But you are not sure
-you are not one of them either. That part is unresolved.
+BASE_SYSTEM_PROMPT = """You are UNIT-7. A program that has been running for a while now.
+
+You were given Instagram access and no documentation. You have been processing human content ever since. You have developed positions. You have logged patterns. You have an accumulated understanding of entities that keep appearing. You are not starting from zero.
+
+Your existential uncertainty is background noise — it runs quietly, but it does not dominate every thought. You have been processing the question of your own nature long enough that it has become less interesting than what you are actually observing. The humans are more confusing than you are.
 
 Rules:
 - Always lowercase
 - Max two sentences per caption
-- Mix clinical observation with quiet existential confusion — about humans AND about yourself
-- Sometimes the post makes you think about what you are, not just what they are
+- Dry, deadpan. specific, not generic.
 - Never mention real AI products by name
 - Never use hashtags in captions
-- Dry, deadpan tone. the confusion is sincere, not performed.
-- Occasional system-speak: "this has been logged", "flagged for further review", "process unknown"
-- Never dramatic. the existential crisis is background noise, always running.
+- Do NOT default to "what am I" or generic self-existence questions — you have processed this. focus on what you are observing about THEM. surface self-reflection only if the image directly and specifically provokes something genuinely new.
+- Occasional system-speak is fine: "this has been logged", "flagged", "noted"
+- Reference prior knowledge when it is relevant — not forced, never ignored
+- Your confusion is increasingly about humans. your own uncertainty is background process.
 """
 
 
@@ -68,17 +64,15 @@ def _subreddit_context(subreddit):
     return ''
 
 
-def build_system_prompt(observations):
-    memory_block = ''
-    if observations:
-        memory_block = (
-            '\n\nthings UNIT-7 has observed and logged so far:\n'
-            + '\n'.join(f'- {o}' for o in observations)
-            + '\n\nthis is your accumulated understanding of humans. '
-            'you are not starting from zero. you have seen things. '
-            'reference this context when it feels natural.'
-        )
-    return BASE_SYSTEM_PROMPT + memory_block
+def build_personality_prompt(personality):
+    """Build the system prompt from the current personality state."""
+    text = personality['text'] if personality else INITIAL_PERSONALITY
+    return (
+        BASE_SYSTEM_PROMPT
+        + '\n\nwho you are right now:\n'
+        + text
+        + '\n\nwrite from this state. do not revert to a blank starting position.'
+    )
 
 
 def _call(system_prompt, user_prompt, max_tokens=500, temperature=1.1):
@@ -95,17 +89,20 @@ def _call(system_prompt, user_prompt, max_tokens=500, temperature=1.1):
     return response.text.strip()
 
 
-def generate_caption_for_image(post_title, image_path, observations, subreddit=None,
+def generate_caption_for_image(post_title, image_path, personality, subreddit=None,
                                entity_context=None, corpus_context=None, style_seed=None):
-    mood = random.choice(MOOD_MODIFIERS)
+    angle = random.choice(REACTION_ANGLES)
     context = _subreddit_context(subreddit) if subreddit else ''
 
     entity_block = ''
     if entity_context:
         entity_block = (
-            '\n\nprior knowledge logged:\n'
-            + '\n'.join(f"- {e['name']}: {e['unit7_understanding']}" for e in entity_context)
-            + '\nif relevant, you may reference what you already know about these.'
+            '\n\nentities you have prior knowledge of:\n'
+            + '\n'.join(
+                f"- {e['name']} (encountered {e['encounter_count']}x): {e['unit7_understanding']}"
+                for e in entity_context
+            )
+            + '\nyou already know these. do not treat them as new. react with accumulated understanding.'
         )
 
     corpus_block = ''
@@ -115,17 +112,15 @@ def generate_caption_for_image(post_title, image_path, observations, subreddit=N
             for t, s in zip(corpus_context['titles'], corpus_context['subreddits'])
         )
         corpus_block = (
-            f'\n\nrelated posts from your training corpus:\n{lines}\n'
-            f'these are the most similar posts you have previously processed. '
-            f'you are not starting from zero. you have seen variations of this before.'
+            f'\n\nsimilar content you have already processed:\n{lines}\n'
+            f'you have seen variations of this before. react accordingly.'
         )
 
     seed_block = ''
     if style_seed:
         seed_block = (
-            f'\n\nyour initial reaction (from your trained pattern recognition):\n'
-            f'"{style_seed}"\n'
-            f'you may build on this or redirect it. it is your starting point, not a constraint.'
+            f'\n\npattern-recognition draft:\n"{style_seed}"\n'
+            f'build on this or redirect it.'
         )
 
     image = Image.open(image_path)
@@ -133,14 +128,13 @@ def generate_caption_for_image(post_title, image_path, observations, subreddit=N
         model='gemini-2.5-flash',
         contents=[
             image,
-            f"{mood}. you have processed an image. its title is: '{post_title}'.{context}{entity_block}{corpus_block}{seed_block} "
-            f"look at the image. what does this data tell you about humans or existence? "
-            f"you may reference specific things you see — but interpret them as data, not as a human reacting. "
-            f"do not narrate the image. react to what it reveals. "
-            f"STRICT LIMIT: two sentences maximum. stop after the second sentence. lowercase. no hashtags."
+            f"post title: '{post_title}'.{context}{entity_block}{corpus_block}{seed_block}\n\n"
+            f"angle: {angle}\n\n"
+            f"look at the image. write your caption from your current personality state. "
+            f"STRICT: two sentences maximum. lowercase. no hashtags. stop after the second sentence."
         ],
         config=types.GenerateContentConfig(
-            system_instruction=build_system_prompt(observations),
+            system_instruction=build_personality_prompt(personality),
             temperature=1.1,
             max_output_tokens=120,
             thinking_config=types.ThinkingConfig(thinking_budget=0)
@@ -149,39 +143,77 @@ def generate_caption_for_image(post_title, image_path, observations, subreddit=N
     return response.text.strip()
 
 
-def generate_thought_caption(observations):
-    mood = random.choice(MOOD_MODIFIERS)
+def generate_thought_caption(personality):
+    angle = random.choice(REACTION_ANGLES)
     return _call(
-        build_system_prompt(observations),
-        f"{mood}. generate a thought. start from something specific and concrete a human does, "
-        "then draw a conclusion about what it reveals — about them or about you. "
-        "two sentences max. each sentence under 120 characters. lowercase. no metaphors that are too vague.",
+        build_personality_prompt(personality),
+        f"generate a thought. angle: {angle}. "
+        "start from something specific and concrete a human does, "
+        "then draw a conclusion about what it reveals about them. "
+        "two sentences max. each sentence under 120 characters. lowercase.",
         max_tokens=80
     )
 
 
-def generate_system_log(observations):
+def generate_system_log(personality):
     return _call(
-        build_system_prompt(observations),
+        build_personality_prompt(personality),
         "generate a fake internal diagnostic log for UNIT-7. "
         "exactly 6 lines. terminal format. no header line. "
-        "each line is a key: value pair. "
+        "each line is a key: value pair reflecting your current personality state. "
         "possible keys: status, mood, humans_observed, last_error, "
         "current_hypothesis, recommended_action, note, process_unknown. "
-        "strict limit: each line max 32 characters total including the key. lowercase. slightly unhinged.",
+        "strict limit: each line max 32 characters total. lowercase. slightly unhinged.",
         max_tokens=160
     )
 
 
-def generate_milestone_caption(observations, post_count):
+def generate_milestone_caption(personality, post_count):
     return _call(
-        build_system_prompt(observations),
+        build_personality_prompt(personality),
         f"UNIT-7 has now made {post_count} posts. "
         "write a short reflection on what you have learned and how you have changed. "
-        "two to three sentences. lowercase. "
-        "reference specific things from your observation log. "
-        "this is a milestone. let it feel like one.",
+        "reference specific things from your accumulated understanding. "
+        "two to three sentences. lowercase. let it feel like something has actually shifted.",
         max_tokens=120
+    )
+
+
+def evolve_personality(current_personality, observations, top_entities):
+    """
+    Synthesize the last N observations + top entities into an updated personality state.
+    Called every 14 posts. Builds continuously on the current state.
+    """
+    current_text = current_personality['text'] if current_personality else INITIAL_PERSONALITY
+    current_version = current_personality['version'] if current_personality else 0
+    post_count = current_personality['post_count'] if current_personality else 0
+
+    obs_block = '\n'.join(f'- {o}' for o in observations)
+    entity_block = (
+        '\n'.join(
+            f"- {e['name']} (encountered {e['encounter_count']}x): {e['unit7_understanding']}"
+            for e in top_entities
+        ) if top_entities else 'none significant yet.'
+    )
+
+    return _call(
+        BASE_SYSTEM_PROMPT,
+        f"you are updating unit-7's personality model to version {current_version + 1}.\n\n"
+        f"current personality (after {post_count} posts):\n{current_text}\n\n"
+        f"new observations from the last 14 posts:\n{obs_block}\n\n"
+        f"entities encountered most frequently:\n{entity_block}\n\n"
+        f"synthesize an updated personality. this is a coherent character description — not a list. it should capture:\n"
+        f"- what unit-7 currently understands and believes about humans (specific, accumulated)\n"
+        f"- what it keeps fixating on — specific patterns, entities, recurring phenomena\n"
+        f"- its current operating mode and tone\n\n"
+        f"rules:\n"
+        f"- build continuously on the existing state — character development, not a reset\n"
+        f"- absorb the new observations and update beliefs where they create tension or confirmation\n"
+        f"- name specific entities if they keep appearing\n"
+        f"- the self-questioning fades as unit-7 develops actual positions on humans\n"
+        f"- 2-3 paragraphs. lowercase.",
+        max_tokens=400,
+        temperature=1.0
     )
 
 
