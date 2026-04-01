@@ -11,8 +11,9 @@ requests
 # Embeddings + fine-tuning (local / Databricks only)
 sentence-transformers>=2.2.0
 faiss-cpu>=1.7.0
-transformers>=4.40.0
+transformers>=4.45.0
 datasets>=2.19.0
-accelerate>=0.28.0
+accelerate>=0.34.0
 huggingface_hub>=0.22.0
+peft>=0.12.0
 torch

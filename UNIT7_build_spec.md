@@ -23,7 +23,7 @@ It posts twice daily. It accumulates memory. Its worldview is built entirely fro
 | Video rendering | MoviePy | Still image → MP4 reel, libx264 |
 | Memory & storage | SQLite | Local, no external service, Spark-readable |
 | Scheduling | Render cron job | `0 9,19 * * *` — 9 AM and 7 PM UTC |
-| Style draft model | DistilGPT-2 fine-tuned | Local transformers.pipeline, loaded from HuggingFace Hub |
+| Style draft model | Phi-3.5 Mini fine-tuned (LoRA) | Local GPU only (transformers.pipeline), graceful skip on Render |
 | Analytics (school) | PySpark on Databricks CE | Free, not deployed to Render |
 | Dashboard (school) | Streamlit | Free, Streamlit Community Cloud |
 | Streaming (school) | Kafka + Spark Structured Streaming | Local Docker only |
@@ -50,8 +50,9 @@ It posts twice daily. It accumulates memory. Its worldview is built entirely fro
 - Public endpoint: `https://www.reddit.com/r/{subreddit}/hot.json`
 
 **HuggingFace Hub**
-- Fine-tuned DistilGPT-2 hosted at `Oliphantaupe/unit7-distilgpt2`
-- Loaded locally via `transformers.pipeline` — no Inference API needed
+- Fine-tuned Phi-3.5 Mini Instruct (LoRA merged) hosted at `Oliphantaupe/unit7-phi35-mini`
+- Loaded locally via `transformers.pipeline` with fp16 + GPU — requires CUDA
+- Gracefully skips on CPU-only environments (Render) — Gemini caption still generated without style seed
 - Credentials: `HF_MODEL_ID` (model repo ID)
 
 ### School project only (never on Render)
@@ -82,7 +83,7 @@ UNIT-7/
 │   ├── db.py                            # All SQLite reads/writes
 │   ├── reddit.py                        # Scraping, scoring, downloading
 │   ├── gemini.py                        # All Gemini API calls
-│   ├── hf_model.py                      # Local DistilGPT-2 style draft via transformers.pipeline
+│   ├── hf_model.py                      # Local Phi-3.5 Mini style draft via transformers.pipeline (GPU only)
 │   ├── render.py                        # Pillow image rendering + MoviePy reel
 │   └── instagram.py                     # instagrapi client + runtime patch
 │
@@ -109,7 +110,7 @@ UNIT-7/
 │   ├── build_corpus.py                  # Scrapes 28 subreddits → corpus.parquet + SQLite
 │   ├── build_embeddings.py              # Sentence-transformer embeddings + FAISS → corpus_neighbors
 │   ├── generate_training_data.py        # Gemini batch → synthetic UNIT-7 training data
-│   ├── finetune.py                      # Fine-tune distilgpt2 locally → upload to HF Hub
+│   ├── finetune.py                      # LoRA fine-tune Phi-3.5 Mini locally → merge + upload to HF Hub
 │   ├── seed_entities.py                 # Pre-seed entity table with corpus-biased knowledge
 │   ├── notebook_poc.ipynb               # Databricks PySpark PoC — subreddit analysis + ML
 │   ├── batch_refresh.py                 # Weekly Spark batch pool refresh → content_pool table
@@ -131,7 +132,7 @@ UNIT-7/
 GEMINI_API_KEY=AIza...
 IG_USERNAME=unit7_handle
 IG_PASSWORD=...
-HF_MODEL_ID=Oliphantaupe/unit7-distilgpt2
+HF_MODEL_ID=Oliphantaupe/unit7-phi35-mini
 UNIT7_DB_PATH=db/unit7.db         # Optional — defaults to db/unit7.db
 ```
 
@@ -173,7 +174,7 @@ main.py
         │     reddit.download_image(url)
         │     db.get_entities_by_names(title_words) look up pre-seeded or accumulated entity knowledge
         │     db.get_corpus_neighbors(post_id)     find 5 most similar posts UNIT-7 "has seen before"
-        │     hf_model.generate_style_seed()       fine-tuned DistilGPT-2 draft reaction sentence
+        │     hf_model.generate_style_seed()       fine-tuned Phi-3.5 Mini draft reaction sentence (local GPU)
         │     gemini.generate_caption_for_image()  multimodal: image + title + entities + neighbors + draft
         │     → entity brain: extract, upsert, log encounters
         │
@@ -201,7 +202,7 @@ main.py
 UNIT-7's captions are not improvised from scratch. They are shaped by three layers of prior data:
 
 1. **Corpus RAG** — `corpus_neighbors` table holds the 5 most similar posts (by title embedding) that UNIT-7 has "previously processed." Gemini sees these as context: *you are not starting from zero.*
-2. **Style draft** — Fine-tuned DistilGPT-2 (`Oliphantaupe/unit7-distilgpt2`, 82M params) generates a first-draft reaction sentence given the title + source subreddit + neighbor context. Trained on 8,000 synthetic UNIT-7 observations generated via Gemini batch.
+2. **Style draft** — LoRA fine-tuned Phi-3.5 Mini Instruct (`Oliphantaupe/unit7-phi35-mini`, 3.8B params) generates a first-draft reaction sentence given the title + source subreddit + neighbor context. Trained on 8,000 synthetic UNIT-7 observations generated via Gemini batch. GPU-only — gracefully skips on Render (CPU).
 3. **Entity memory** — Pre-seeded knowledge of ~63 common internet entities (people, memes, institutions, concepts) shaped by how UNIT-7's training communities (r/shitposting, r/okbuddyretard, etc.) perceive them. Accumulated live on every meme post encounter.
 
 Gemini receives all three layers and synthesizes the final caption. If the HF model is unavailable, Gemini generates fine without the style draft — graceful degradation by design.
@@ -400,7 +401,7 @@ Project subject validated. Three deliverables:
 1. **`analytics/build_corpus.py`** — scrapes 28 subreddits via Reddit public JSON API. 21,544 posts collected. Output: `data/parquet/corpus.parquet` + `corpus` SQLite table.
 2. **`analytics/build_embeddings.py`** — embeds all titles with `sentence-transformers/all-MiniLM-L6-v2`, builds FAISS IndexFlatIP, precomputes top-5 neighbors per post. Output: `corpus_neighbors` SQLite table + `data/faiss_index.bin`.
 3. **`analytics/generate_training_data.py`** — stratified sample of 8,000 titles across 28 subreddits. Gemini generates synthetic UNIT-7 observations. Output: `data/training_data.jsonl` (+ train/val splits).
-4. **`analytics/finetune.py`** — fine-tunes distilgpt2 (82M params) locally on RTX 4080. 3 epochs, ~103 seconds. Final eval loss: 2.052. Uploaded to `Oliphantaupe/unit7-distilgpt2`.
+4. **`analytics/finetune.py`** — LoRA fine-tunes Phi-3.5 Mini Instruct (3.8B params) locally on RTX 4080. 3 epochs, effective batch 32 (batch 4 × grad accum 8). LoRA r=16, alpha=32, targets qkv/o/gate_up/down projections. Merges adapter + uploads to `Oliphantaupe/unit7-phi35-mini`.
 5. **`analytics/seed_entities.py`** — pre-seeds entity table with corpus-biased knowledge of 63 entities. One-time run; live entity brain builds on top.
 
 ### PoC + Dashboard (due April 19) ✓ written
@@ -476,4 +477,4 @@ Extend the bot to source and repost Reddit video posts in addition to images —
 
 ---
 
-*Last updated: March 31 2026. Corpus RAG + fine-tuned model + entity seeding fully implemented.*
+*Last updated: April 1 2026. Upgraded style draft model from DistilGPT-2 to Phi-3.5 Mini Instruct (LoRA). Regenerated training data with corrected system prompt (REACTION_ANGLES, ~15% self-reference, human-focused). peft added to analytics requirements.*
