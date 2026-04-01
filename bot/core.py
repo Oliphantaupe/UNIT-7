@@ -62,6 +62,11 @@ def run():
             if image_entity_names:
                 print(f"  image entities identified: {image_entity_names}")
 
+            # Attach encounter history to repeat entities (encounter_count > 2)
+            for entity in known_entities:
+                if entity.get('encounter_count', 0) > 2:
+                    entity['recent_encounters'] = db.get_entity_encounters(entity['id'], limit=3)
+
             # For each visually identified entity: fetch from DB or generate + store on the spot
             known_names = {e['name'] for e in known_entities}
             for name in image_entity_names:
@@ -69,7 +74,10 @@ def run():
                     continue  # already in known_entities from title lookup
                 existing = db.get_entity(name)
                 if existing:
-                    known_entities.append(dict(existing))
+                    e = dict(existing)
+                    if e.get('encounter_count', 0) > 2:
+                        e['recent_encounters'] = db.get_entity_encounters(e['id'], limit=3)
+                    known_entities.append(e)
                 else:
                     understanding = gemini.generate_first_entity_understanding(
                         name, 'thing', f'visually identified in post: {post["title"]}', subreddit=subreddit

@@ -98,12 +98,16 @@ def generate_caption_for_image(post_title, image_path, personality, subreddit=No
 
     entity_block = ''
     if entity_context:
+        lines = []
+        for e in entity_context:
+            line = f"- {e['name']} (encountered {e['encounter_count']}x): {e['unit7_understanding']}"
+            encounters = e.get('recent_encounters', [])
+            if encounters:
+                line += '\n  recent encounter contexts: ' + ' | '.join(encounters)
+            lines.append(line)
         entity_block = (
             '\n\nentities you have prior knowledge of:\n'
-            + '\n'.join(
-                f"- {e['name']} (encountered {e['encounter_count']}x): {e['unit7_understanding']}"
-                for e in entity_context
-            )
+            + '\n'.join(lines)
             + '\nyou already know these. do not treat them as new. react with accumulated understanding.'
         )
 
