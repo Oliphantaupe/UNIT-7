@@ -229,6 +229,43 @@ def extract_observation(post_title, caption):
     )
 
 
+def identify_entities_in_image(post_title, image_path):
+    """
+    Pre-caption pass: identify named things visible in the image before generating the caption.
+    Returns a list of lowercase name strings (e.g. ["sora", "kingdom hearts", "wojak"]).
+    Lightweight call — just names, no context. Used to pre-fetch or generate DB knowledge.
+    """
+    image = Image.open(image_path)
+    try:
+        response = client.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=[
+                image,
+                f"post title: '{post_title}'. "
+                f"identify every specific named thing you can recognize in this image: "
+                f"characters, logos, brands, games, shows, memes, internet figures, places. "
+                f"be specific — 'sora' not 'anime character', 'garfield' not 'orange cat', 'wojak' not 'drawn face'. "
+                f"return ONLY a JSON array of lowercase name strings. max 5. "
+                f"if nothing specific is identifiable, return []. "
+                f'example: ["sora", "kingdom hearts"]'
+            ],
+            config=types.GenerateContentConfig(
+                system_instruction=BASE_SYSTEM_PROMPT,
+                temperature=0.2,
+                max_output_tokens=60,
+                thinking_config=types.ThinkingConfig(thinking_budget=0)
+            )
+        )
+        text = response.text.strip()
+        text = re.sub(r'^```(?:json)?\s*', '', text)
+        text = re.sub(r'\s*```$', '', text)
+        names = json.loads(text)
+        return [n.lower().strip() for n in names if isinstance(n, str) and n.strip()]
+    except Exception as e:
+        print(f"  image entity identification failed: {e}")
+        return []
+
+
 def extract_entities(post_title, image_path, caption):
     """
     Identify 1-3 named entities from a post. Returns a list of dicts:
