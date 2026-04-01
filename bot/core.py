@@ -52,10 +52,34 @@ def run():
                 return
             image_path = reddit.download_image(post['url'])
 
-            # Look up any entities already known from the post title (full-text, multi-word aware)
+            # Title-based entity lookup (multi-word aware)
             known_entities = db.get_entities_by_names(post['title'])
             if known_entities:
                 print(f"  known entities in title: {[e['name'] for e in known_entities]}")
+
+            # Visual entity identification — recognize what's actually IN the image
+            image_entity_names = gemini.identify_entities_in_image(post['title'], image_path)
+            if image_entity_names:
+                print(f"  image entities identified: {image_entity_names}")
+
+            # For each visually identified entity: fetch from DB or generate + store on the spot
+            known_names = {e['name'] for e in known_entities}
+            for name in image_entity_names:
+                if name in known_names:
+                    continue  # already in known_entities from title lookup
+                existing = db.get_entity(name)
+                if existing:
+                    known_entities.append(dict(existing))
+                else:
+                    understanding = gemini.generate_first_entity_understanding(
+                        name, 'thing', f'visually identified in post: {post["title"]}', subreddit=subreddit
+                    )
+                    db.upsert_entity(name, 'thing', post['id'], understanding or name)
+                    row = db.get_entity(name)
+                    if row:
+                        known_entities.append(dict(row))
+                    print(f"  new entity from image: {name}")
+                known_names.add(name)
 
             corpus_ctx = db.get_corpus_neighbors(post['id'], subreddit)
             style_seed = ''
