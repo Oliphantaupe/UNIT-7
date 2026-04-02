@@ -39,9 +39,8 @@ SESSION_FILE = 'credentials/instagram_session.json'
 
 MUSIC_QUERIES = {
     'cursed_image': ['phonk', 'dark trap', 'drill', 'rage'],
-    'thought_card':  ['lofi', 'ambient', 'sad lofi', 'chill'],
-    'system_log':    ['electronic', 'synthwave', 'dark ambient', 'glitch'],
-    'milestone':     ['ambient', 'ethereal', 'cinematic'],
+    'thought_card':  ['phonk', 'dark trap', 'drill', 'rage'],
+    'system_log':    ['phonk', 'dark trap', 'drill', 'rage'],
 }
 
 HASHTAG_SETS = {
@@ -60,9 +59,6 @@ HASHTAG_SETS = {
         '#unit7 #glitch #synthwave #systemerror #terminal #voidcore',
         '#unit7 #datastream #corruptedmemory #techcore #glitchart #analoghorror',
         '#unit7 #diagnostics #aiobservations #processunknown #stillrunning',
-    ],
-    'milestone': [
-        '#unit7 #milestone #aiobservations #stillprocessing #datastream',
     ],
 }
 
