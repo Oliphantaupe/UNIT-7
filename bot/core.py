@@ -26,92 +26,91 @@ def run():
     print(f"personality version: {personality['version'] if personality else 'initial'}")
 
     content_type = random.choices(
-            ['cursed_image', 'thought_card', 'system_log'],
-            weights=CONTENT_WEIGHTS
-        )[0]
-        print(f"content type selected: {content_type}")
+        ['cursed_image', 'thought_card', 'system_log'],
+        weights=CONTENT_WEIGHTS
+    )[0]
+    print(f"content type selected: {content_type}")
 
-        if content_type == 'cursed_image':
-            post, subreddit = reddit.find_meme(seen_ids, known_entity_names=db.get_all_entity_names())
-            if not post:
-                print("exhausted all subreddits, no valid meme found. skipping run.")
-                return
-            image_path = reddit.download_image(post['url'])
+    if content_type == 'cursed_image':
+        post, subreddit = reddit.find_meme(seen_ids, known_entity_names=db.get_all_entity_names())
+        if not post:
+            print("exhausted all subreddits, no valid meme found. skipping run.")
+            return
+        image_path = reddit.download_image(post['url'])
 
-            # Title-based entity lookup (multi-word aware)
-            known_entities = db.get_entities_by_names(post['title'])
-            if known_entities:
-                print(f"  known entities in title: {[e['name'] for e in known_entities]}")
+        # Title-based entity lookup (multi-word aware)
+        known_entities = db.get_entities_by_names(post['title'])
+        if known_entities:
+            print(f"  known entities in title: {[e['name'] for e in known_entities]}")
 
-            # Visual entity identification — recognize what's actually IN the image
-            image_entity_names = gemini.identify_entities_in_image(post['title'], image_path)
-            if image_entity_names:
-                print(f"  image entities identified: {image_entity_names}")
+        # Visual entity identification — recognize what's actually IN the image
+        image_entity_names = gemini.identify_entities_in_image(post['title'], image_path)
+        if image_entity_names:
+            print(f"  image entities identified: {image_entity_names}")
 
-            # Attach encounter history to repeat entities (encounter_count > 2)
-            for entity in known_entities:
-                if entity.get('encounter_count', 0) > 2:
-                    entity['recent_encounters'] = db.get_entity_encounters(entity['id'], limit=3)
+        # Attach encounter history to repeat entities (encounter_count > 2)
+        for entity in known_entities:
+            if entity.get('encounter_count', 0) > 2:
+                entity['recent_encounters'] = db.get_entity_encounters(entity['id'], limit=3)
 
-            # For each visually identified entity: fetch from DB or generate + store on the spot
-            known_names = {e['name'] for e in known_entities}
-            for name in image_entity_names:
-                if name in known_names:
-                    continue  # already in known_entities from title lookup
-                existing = db.get_entity(name)
-                if existing:
-                    e = dict(existing)
-                    if e.get('encounter_count', 0) > 2:
-                        e['recent_encounters'] = db.get_entity_encounters(e['id'], limit=3)
-                    known_entities.append(e)
-                else:
-                    understanding = gemini.generate_first_entity_understanding(
-                        name, 'thing', f'visually identified in post: {post["title"]}', subreddit=subreddit
-                    )
-                    db.upsert_entity(name, 'thing', post['id'], understanding or name)
-                    row = db.get_entity(name)
-                    if row:
-                        known_entities.append(dict(row))
-                    print(f"  new entity from image: {name}")
-                known_names.add(name)
+        # For each visually identified entity: fetch from DB or generate + store on the spot
+        known_names = {e['name'] for e in known_entities}
+        for name in image_entity_names:
+            if name in known_names:
+                continue  # already in known_entities from title lookup
+            existing = db.get_entity(name)
+            if existing:
+                e = dict(existing)
+                if e.get('encounter_count', 0) > 2:
+                    e['recent_encounters'] = db.get_entity_encounters(e['id'], limit=3)
+                known_entities.append(e)
+            else:
+                understanding = gemini.generate_first_entity_understanding(
+                    name, 'thing', f'visually identified in post: {post["title"]}', subreddit=subreddit
+                )
+                db.upsert_entity(name, 'thing', post['id'], understanding or name)
+                row = db.get_entity(name)
+                if row:
+                    known_entities.append(dict(row))
+                print(f"  new entity from image: {name}")
+            known_names.add(name)
 
-            corpus_ctx = db.get_corpus_neighbors(post['id'], subreddit)
-            style_seed = ''
-            if corpus_ctx:
-                style_seed = hf_model.generate_style_seed(post['title'], subreddit, corpus_ctx)
-                if style_seed:
-                    print(f'  style seed: {style_seed[:80]}...')
+        corpus_ctx = db.get_corpus_neighbors(post['id'], subreddit)
+        style_seed = ''
+        if corpus_ctx:
+            style_seed = hf_model.generate_style_seed(post['title'], subreddit, corpus_ctx)
+            if style_seed:
+                print(f'  style seed: {style_seed[:80]}...')
 
-            caption = gemini.generate_caption_for_image(
-                post['title'], image_path, personality, subreddit,
-                entity_context=known_entities or None,
-                corpus_context=corpus_ctx,
-                style_seed=style_seed or None
-            )
-            post_id = post['id']
-            post_title = post['title']
-            reddit_score = post['score']
+        caption = gemini.generate_caption_for_image(
+            post['title'], image_path, personality, subreddit,
+            entity_context=known_entities or None,
+            corpus_context=corpus_ctx,
+            style_seed=style_seed or None
+        )
+        post_id = post['id']
+        post_title = post['title']
+        reddit_score = post['score']
 
-        elif content_type == 'thought_card':
-            text = gemini.generate_thought_caption(personality)
-            image_path = render.make_thought_card(text)
-            caption = text
-            post_id = f"thought_{int(time.time())}"
-            post_title = '[thought card]'
-            subreddit = None
-            reddit_score = None
+    elif content_type == 'thought_card':
+        text = gemini.generate_thought_caption(personality)
+        image_path = render.make_thought_card(text)
+        caption = text
+        post_id = f"thought_{int(time.time())}"
+        post_title = '[thought card]'
+        subreddit = None
+        reddit_score = None
 
-        elif content_type == 'system_log':
-            log_text = gemini.generate_system_log(personality)
-            image_path = render.make_system_log(log_text)
-            caption = random.choice(LOG_CAPTIONS)
-            post_id = f"log_{int(time.time())}"
-            post_title = '[system log]'
-            subreddit = None
-            reddit_score = None
+    elif content_type == 'system_log':
+        log_text = gemini.generate_system_log(personality)
+        image_path = render.make_system_log(log_text)
+        caption = random.choice(LOG_CAPTIONS)
+        post_id = f"log_{int(time.time())}"
+        post_title = '[system log]'
+        subreddit = None
+        reddit_score = None
 
     print(f"caption: {caption}")
-
     print("posting to instagram...")
 
     thumbnail_path = render.make_thumbnail(content_type)
