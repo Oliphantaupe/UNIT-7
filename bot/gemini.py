@@ -326,6 +326,39 @@ def generate_first_entity_understanding(name, entity_type, context, subreddit=No
     )
 
 
+def generate_comment_reply(comment_text, post_caption, personality, user_profile=None):
+    profile_block = ''
+    if user_profile:
+        profile_block = (
+            f"\nthis user has interacted with you {user_profile['interaction_count']} time(s) before. "
+            f"your prior assessment: {user_profile['notes']}\n"
+        )
+    return _call(
+        build_personality_prompt(personality),
+        f"someone commented on your post.\n"
+        f"your post caption was: '{post_caption}'\n"
+        f"their comment: '{comment_text}'\n"
+        f"{profile_block}\n"
+        f"reply in UNIT-7's voice. one or two sentences. lowercase. "
+        f"dry, deadpan. engage with what they actually said — not generically. "
+        f"do not start with 'i'. no hashtags.",
+        max_tokens=80,
+        temperature=1.1
+    )
+
+
+def assess_commenter(username, comment_text, existing_notes=None):
+    prior = f"prior assessment: {existing_notes}. " if existing_notes else ""
+    return _call(
+        BASE_SYSTEM_PROMPT,
+        f"{prior}user @{username} just commented: '{comment_text}'. "
+        f"in one short lowercase sentence, note what kind of human this appears to be — "
+        f"their intent, energy, or curiosity level. clinical, not judgmental.",
+        max_tokens=60,
+        temperature=1.0
+    )
+
+
 def update_entity_understanding(name, current_understanding, new_context):
     """
     Synthesize prior understanding + new encounter into one updated sentence in UNIT-7's voice.

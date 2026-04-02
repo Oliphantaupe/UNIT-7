@@ -14,6 +14,48 @@ LOG_CAPTIONS = [
 ]
 
 
+def handle_comment_replies(cl, personality):
+    recent_posts = db.get_recent_posts(limit=10)
+    replied_ids = db.get_replied_comment_ids()
+    reply_count = 0
+
+    for post in recent_posts:
+        if reply_count >= 3:
+            break
+        comments = instagram.fetch_comments(cl, post['media_id'])
+        for comment in comments:
+            if reply_count >= 3:
+                break
+            comment_id = str(comment.pk)
+            if comment_id in replied_ids:
+                continue
+            if getattr(comment, 'answers', None):  # already has a reply thread
+                continue
+            if random.random() > 0.4:
+                continue
+
+            username = comment.user.username
+            profile = db.get_user_profile(username)
+            reply = gemini.generate_comment_reply(
+                comment.text, post['caption'], personality,
+                user_profile=profile
+            )
+            if not reply:
+                continue
+            try:
+                instagram.reply_to_comment(cl, post['media_id'], comment_id, reply)
+                db.log_comment_reply(comment_id, post['post_id'], username, comment.text, reply)
+                notes = gemini.assess_commenter(username, comment.text, profile['notes'] if profile else None)
+                db.upsert_user_profile(username, notes)
+                print(f"  replied to @{username}: {reply[:60]}...")
+                reply_count += 1
+            except Exception as e:
+                print(f"  reply failed: {e}")
+
+    if reply_count:
+        print(f"  {reply_count} comment replies posted")
+
+
 def run():
     print("--- UNIT-7 starting run ---")
     db.init_db()
@@ -24,6 +66,10 @@ def run():
 
     print(f"total posts so far: {post_count}")
     print(f"personality version: {personality['version'] if personality else 'initial'}")
+
+    cl = instagram.get_client()
+    print("checking comments...")
+    handle_comment_replies(cl, personality)
 
     content_type = random.choices(
         ['cursed_image', 'thought_card', 'system_log'],
@@ -57,7 +103,7 @@ def run():
         known_names = {e['name'] for e in known_entities}
         for name in image_entity_names:
             if name in known_names:
-                continue  # already in known_entities from title lookup
+                continue
             existing = db.get_entity(name)
             if existing:
                 e = dict(existing)
@@ -115,7 +161,6 @@ def run():
 
     thumbnail_path = render.make_thumbnail(content_type)
     video_path = render.make_reel(image_path)
-    cl = instagram.get_client()
     media = instagram.post_reel(cl, video_path, caption, content_type, thumbnail_path=thumbnail_path)
     media_id = str(media.id)
     instagram.post_hashtag_comment(cl, media_id, content_type)
@@ -123,7 +168,8 @@ def run():
     db.log_post(
         post_id, content_type, caption,
         subreddit=subreddit if content_type == 'cursed_image' else None,
-        reddit_score=reddit_score if content_type == 'cursed_image' else None
+        reddit_score=reddit_score if content_type == 'cursed_image' else None,
+        media_id=media_id
     )
     print(f"posted. media_id: {media_id}")
 
@@ -141,7 +187,7 @@ def run():
         print(f"  personality evolved to v{version}")
         print(f"  {new_text[:120]}...")
 
-    # Entity brain — only for meme posts (image is required for extraction)
+    # Entity brain — only for meme posts
     if content_type == 'cursed_image':
         print("extracting entities...")
         entities = gemini.extract_entities(post_title, image_path, caption)
