@@ -121,12 +121,9 @@ def run():
                 print(f"  new entity from image: {name}")
             known_names.add(name)
 
-        corpus_ctx = db.get_corpus_neighbors(post['id'], subreddit)
-
         caption = gemini.generate_caption_for_image(
             post['title'], image_path, personality, subreddit,
             entity_context=known_entities or None,
-            corpus_context=corpus_ctx,
         )
         post_id = post['id']
         post_title = post['title']

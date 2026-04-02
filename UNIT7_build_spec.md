@@ -158,8 +158,7 @@ main.py
         │     reddit.find_meme(seen_ids)           shuffles all 28 subreddits until one yields a valid post
         │     reddit.download_image(url)
         │     db.get_entities_by_names(title_words) look up pre-seeded or accumulated entity knowledge
-        │     db.get_corpus_neighbors(post_id)     find 5 most similar posts UNIT-7 "has seen before"
-        │     gemini.generate_caption_for_image()  multimodal: image + title + entities + neighbors
+        │     gemini.generate_caption_for_image()  multimodal: image + title + entities
         │     → entity brain: extract, upsert, log encounters
         │
         ├── if thought_card:
@@ -205,8 +204,8 @@ All reels have audio baked in at upload time:
 
 UNIT-7's captions are not improvised from scratch. They are shaped by two layers of prior data:
 
-1. **Corpus RAG** — `corpus_neighbors` table holds the 5 most similar posts (by title embedding) that UNIT-7 has "previously processed." Gemini sees these as context: *you are not starting from zero.*
-2. **Entity memory** — Pre-seeded knowledge of ~63 common internet entities (people, memes, institutions, concepts) shaped by how UNIT-7's training communities (r/shitposting, r/okbuddyretard, etc.) perceive them. Accumulated live on every meme post encounter.
+1. **Corpus RAG** — `corpus_neighbors` table exists (FAISS-indexed, 21,544 posts) but is **not used at caption time**. Corpus + embeddings are kept for the school analytics project (PySpark on Databricks). Removed from the bot's hot path — Gemini already knows the subreddits natively.
+2. **Entity memory** — Pre-seeded knowledge of ~203 common internet entities (people, memes, institutions, concepts) shaped by how UNIT-7's training communities (r/shitposting, r/okbuddyretard, etc.) perceive them. Accumulated live on every meme post encounter.
 
 Gemini receives both layers and synthesizes the final caption directly — no local model involved.
 
@@ -371,7 +370,7 @@ After every post, Gemini extracts a one-sentence observation. The last 12 are in
 UNIT-7 has baseline knowledge of ~63 common internet entities — shaped by how r/shitposting, r/okbuddyretard, r/cursedmemes etc. collectively perceive them. Not neutral. Biased by the corpus. On every meme post, entities are extracted, their understanding updated, encounters logged.
 
 **Corpus RAG (21,544 posts, FAISS-indexed)**
-Every meme post retrieves the 5 most similar titles from the corpus. Gemini is told: *you are not starting from zero. you have seen variations of this before.*
+Built and indexed but **not used at caption time** — removed from the bot's hot path. Gemini already knows these subreddits natively and doesn't need the scaffolding. Corpus + `corpus_neighbors` table kept for the school analytics project only.
 
 ```
 post 1:   "humans document their failures and share them willingly."

@@ -99,7 +99,7 @@ def _call(system_prompt, user_prompt, max_tokens=500, temperature=1.1):
 
 
 def generate_caption_for_image(post_title, image_path, personality, subreddit=None,
-                               entity_context=None, corpus_context=None):
+                               entity_context=None):
     angle = random.choice(REACTION_ANGLES)
     context = _subreddit_context(subreddit) if subreddit else ''
 
@@ -118,23 +118,12 @@ def generate_caption_for_image(post_title, image_path, personality, subreddit=No
             + '\nyou already know these. do not treat them as new. react with accumulated understanding.'
         )
 
-    corpus_block = ''
-    if corpus_context:
-        lines = '\n'.join(
-            f'- "{t}" (r/{s})'
-            for t, s in zip(corpus_context['titles'], corpus_context['subreddits'])
-        )
-        corpus_block = (
-            f'\n\nsimilar content you have already processed:\n{lines}\n'
-            f'you have seen variations of this before. react accordingly.'
-        )
-
     image = Image.open(image_path)
     response = client.models.generate_content(
         model='gemini-2.5-flash',
         contents=[
             image,
-            f"post title: '{post_title}'.{context}{entity_block}{corpus_block}\n\n"
+            f"post title: '{post_title}'.{context}{entity_block}\n\n"
             f"angle: {angle}\n\n"
             f"look at this. write your reaction. two sentences max. lowercase. no hashtags. "
             f"do not describe what you see — say what you think about it. "
