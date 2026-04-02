@@ -61,7 +61,8 @@ It posts twice daily. It accumulates memory. Its worldview is built entirely fro
 
 ```
 UNIT-7/
-├── main.py                              # Thin entrypoint — loads .env, calls bot/core.py
+├── main.py                              # Thin entrypoint — loads .env, calls bot/core.run()
+├── reply.py                             # Standalone reply-only entrypoint — no post, just comments
 ├── knowledge.json                       # Subreddit descriptions + music vibes for Gemini context
 ├── requirements.txt                     # Bot deps only (Render)
 ├── .env                                 # Never committed
@@ -187,9 +188,34 @@ At the start of each run, UNIT-7 fetches recent posts, finds unanswered comments
 
 - `instagram.fetch_comments()` — fetches recent comments via `cl.media_comments()`
 - `instagram.reply_to_comment()` — replies via `cl.media_comment()` with `replied_to_comment_id`
-- `db.log_comment_reply()` — prevents double-replies across sessions
-- `db.upsert_user_profile()` — creates/updates `user_profiles` table entry per commenter
-- Before replying, past interaction context is queried and passed to Gemini — replies feel continuous across sessions
+- `db.log_comment_reply()` — prevents double-replies across sessions; stores both comment and bot reply text
+- `db.upsert_user_profile()` — creates/updates `user_profiles` table entry per commenter; stores `name_guess`
+- `db.get_user_comment_history()` — fetches last 3 comment+reply exchanges per user
+- Before replying, full interaction history (past exchanges + profile notes + current reply) is passed to Gemini
+- Replies address the user directly with "you"; bot may occasionally use guessed name (not on first interaction)
+- Name guessed once from username via Gemini, stored in `user_profiles.name_guess`, never re-fetched
+- Reply limit: `MAX_REPLIES_PER_POST = 3` per post per run; tagged mentions (`@unit7.bot`) are always replied to first (no random chance), regular comments at 40%
+- Bot never replies to its own comments; never replies to untagged reply threads (only top-level + tagged)
+- `run_replies()` in `core.py` — standalone reply-only function, no post triggered; exposed via `reply.py`
+
+### Video Reposting
+
+Reddit-hosted video posts (`post_hint == 'hosted:video'`) are sourced and processed alongside images:
+
+- `reddit._is_valid_post()` — unified validity check accepting both image and video posts
+- `reddit.download_video()` — downloads DASH video stream (`DASH_720.mp4` with `DASH_480.mp4` fallback) and audio stream (`DASH_audio.mp4`), merges with `ffmpeg -c:v copy -c:a aac`; falls back to video-only if audio stream is absent or ffmpeg fails
+- `render.extract_video_frames()` — extracts 4 evenly-spaced PIL Image frames for Gemini analysis
+- `render.process_video_reel()` — trims to 60s max, center-crops to 9:16, resizes to 1080×1920
+- `gemini.generate_caption_for_video()` — passes all 4 frames as a multimodal call; same voice and entity context as image captioning
+- First frame is saved as temp jpg for `identify_entities_in_image` and `extract_entities` — entity brain works identically for videos
+
+### Dynamic Hashtags
+
+Instead of fixed sets, Gemini generates 5 hashtags per post based on actual caption content:
+
+- `gemini.generate_hashtags()` — takes caption, content type, subreddit, and entity names; always includes `#unit7`; others are specific to the post
+- `instagram.post_hashtag_comment()` — now accepts a pre-generated hashtag string instead of picking from fixed sets
+- `instagram.HASHTAG_FALLBACKS` — static fallback used if Gemini call fails
 
 ### Music on Reels
 
@@ -448,16 +474,13 @@ Burn a short piece of the caption directly onto the reel video using Pillow befo
 - Font: IBM Plex Mono to stay on-brand
 - Full caption still goes in the Instagram caption field — the overlay is a teaser, not a duplicate
 
-### Video Reposting
-Extend the bot to source and repost Reddit video posts in addition to images — no extra API cost since Gemini free tier handles analysis.
-- **Download**: Reddit videos use DASH (separate video + audio streams at `v.redd.it/{id}/DASH_720.mp4` and `DASH_audio.mp4`) — merge with ffmpeg before upload
-- **Analysis**: extract 4-5 representative frames with moviepy, pass as PIL Images in one Gemini multimodal call — same flow as image captioning, just multiple frames
-- **Format**: crop/pad to 9:16 (1080×1920) for proper Reels format using moviepy
-- **Filter change**: `bot/reddit.py` currently filters to `post_hint == 'image'` — add `post_hint == 'hosted:video'` as a second valid type with separate download handling
-- Videos introduce more content variety with zero additional cost
-
-### Dynamic Hashtags
-Instead of picking from fixed sets, pass the caption and post content to Gemini and ask it to generate 5-6 relevant hashtags. Tags would reflect the actual subject matter of the post (e.g. a Garfield horror post gets `#garfield #cosmichorror` instead of generic `#cursedimages`). Could be a hybrid: a few generated tags + one or two fixed brand tags (`#unit7`) always included.
+### Manual Upload Queue
+A module to manually drop video files that the bot will repost in priority over Reddit content:
+- A watched folder (e.g. `queue/`) where videos can be dropped manually
+- At run time, bot checks the queue first — if a file is present, it uses that instead of Reddit
+- Gemini still generates the caption (multimodal, from extracted frames)
+- After successful post, file is moved to `queue/done/` so it isn't reposted
+- Useful for seeding high-quality content, testing new formats, or batching scheduled material
 
 ### Instagram Creator Scraping
 Additional content source beyond Reddit: scrape public accounts (@beigecardigan, @daquan, @cursed.image5 etc.) using `cl.user_medias(user_id, amount)`. Add to content pool alongside Reddit posts.
@@ -467,4 +490,4 @@ Hand-picked `music_canon` table with canonical IDs, titles, artists, vibe tags. 
 
 ---
 
-*Last updated: April 2 2026. Local Phi-3.5 Mini LoRA model removed — Render is CPU-only, Gemini handles all generation. UNIT-7 voice rewritten: baffled by humans, not analytical. Comment replies and user profiling now built and active.*
+*Last updated: April 2 2026. Video reposting added (Reddit DASH streams, 9:16 crop, frame-based Gemini captioning; original audio preserved, no music bake). Dynamic hashtags replace fixed sets. Comment reply system rebuilt: per-post limits, tagged mention priority, standalone reply.py entrypoint, name guessing, full exchange synthesis. FORCE_VIDEO env var for testing.*

@@ -93,9 +93,15 @@ def init_db():
                 username TEXT PRIMARY KEY,
                 interaction_count INTEGER DEFAULT 1,
                 last_reply DATETIME,
-                notes TEXT
+                notes TEXT,
+                name_guess TEXT
             );
         """)
+        # Migration: add name_guess to existing DBs that predate this column
+        try:
+            conn.execute("ALTER TABLE user_profiles ADD COLUMN name_guess TEXT")
+        except Exception:
+            pass  # column already exists
 
 
 def get_seen_ids():
@@ -255,8 +261,10 @@ def get_recent_posts(limit=10):
     """Return recent posts that have a media_id (i.e. were posted to Instagram)."""
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT id as post_id, media_id, caption FROM posts "
-            "WHERE media_id IS NOT NULL ORDER BY timestamp DESC LIMIT ?",
+            "SELECT p.id as post_id, p.media_id, p.caption, "
+            "  (SELECT o.post_title FROM observations o WHERE o.post_id = p.id LIMIT 1) as post_title "
+            "FROM posts p "
+            "WHERE p.media_id IS NOT NULL ORDER BY p.timestamp DESC LIMIT ?",
             (limit,)
         ).fetchall()
     return [dict(r) for r in rows]
@@ -286,22 +294,37 @@ def get_user_profile(username):
     return dict(row) if row else None
 
 
-def upsert_user_profile(username, notes):
+def upsert_user_profile(username, notes, name_guess=None):
     now = datetime.utcnow().isoformat()
     with get_conn() as conn:
         existing = conn.execute(
-            "SELECT interaction_count FROM user_profiles WHERE username = ?", (username,)
+            "SELECT interaction_count, name_guess FROM user_profiles WHERE username = ?", (username,)
         ).fetchone()
         if existing:
+            # Keep existing name_guess unless a new one is provided
+            resolved_name = name_guess if name_guess is not None else existing['name_guess']
             conn.execute(
-                "UPDATE user_profiles SET interaction_count = ?, last_reply = ?, notes = ? WHERE username = ?",
-                (existing['interaction_count'] + 1, now, notes, username)
+                "UPDATE user_profiles SET interaction_count = ?, last_reply = ?, notes = ?, name_guess = ? "
+                "WHERE username = ?",
+                (existing['interaction_count'] + 1, now, notes, resolved_name, username)
             )
         else:
             conn.execute(
-                "INSERT INTO user_profiles (username, interaction_count, last_reply, notes) VALUES (?, 1, ?, ?)",
-                (username, now, notes)
+                "INSERT INTO user_profiles (username, interaction_count, last_reply, notes, name_guess) "
+                "VALUES (?, 1, ?, ?, ?)",
+                (username, now, notes, name_guess)
             )
+
+
+def get_user_comment_history(username, limit=3):
+    """Return recent comment+reply exchanges for a user, oldest first."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT comment_text, reply_text FROM replied_comments "
+            "WHERE username = ? ORDER BY timestamp DESC LIMIT ?",
+            (username, limit)
+        ).fetchall()
+    return [dict(r) for r in reversed(rows)]
 
 
 def get_corpus_neighbors(post_id, subreddit, limit=5):

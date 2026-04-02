@@ -1,5 +1,7 @@
 import os
+import re
 import random
+import subprocess
 import tempfile
 import time
 import requests
@@ -50,7 +52,32 @@ def _is_meta_post(title):
     return False
 
 
-def get_meme(seen_ids, subreddit, known_entity_names=None):
+def _is_valid_post(data, seen_ids, video_only=False):
+    if data['id'] in seen_ids:
+        return False
+    if data.get('over_18'):
+        return False
+    if data.get('score', 0) <= 100:
+        return False
+    if _is_meta_post(data.get('title', '')):
+        return False
+    hint = data.get('post_hint', '')
+    if hint == 'hosted:video' and data.get('is_video'):
+        return bool(
+            data.get('media', {}).get('reddit_video', {}).get('fallback_url')
+        )
+    if video_only:
+        return False  # only accept videos when flag is set
+    if hint == 'image':
+        url = data.get('url', '')
+        return (
+            url.endswith(('.jpg', '.jpeg', '.png'))
+            and not any(domain in url for domain in BLOCKED_DOMAINS)
+        )
+    return False
+
+
+def get_meme(seen_ids, subreddit, known_entity_names=None, video_only=False):
     print(f"  browsing r/{subreddit}...")
     try:
         r = requests.get(
@@ -64,17 +91,7 @@ def get_meme(seen_ids, subreddit, known_entity_names=None):
         return None
 
     posts = r.json()['data']['children']
-
-    valid = [
-        p['data'] for p in posts
-        if p['data'].get('post_hint') == 'image'
-        and p['data']['score'] > 100
-        and not p['data']['over_18']
-        and p['data']['id'] not in seen_ids
-        and p['data']['url'].endswith(('.jpg', '.jpeg', '.png'))
-        and not any(domain in p['data']['url'] for domain in BLOCKED_DOMAINS)
-        and not _is_meta_post(p['data']['title'])
-    ]
+    valid = [p['data'] for p in posts if _is_valid_post(p['data'], seen_ids, video_only=video_only)]
 
     print(f"  {len(valid)} valid posts found")
     if not valid:
@@ -98,7 +115,7 @@ def get_meme(seen_ids, subreddit, known_entity_names=None):
     return pick
 
 
-def find_meme(seen_ids, known_entity_names=None):
+def find_meme(seen_ids, known_entity_names=None, video_only=False):
     # Build weighted subreddit list: broad subs appear 3x, niche 1x
     weighted = (SUBREDDITS_BROAD * SUBREDDITS_BROAD_WEIGHT
                 + SUBREDDITS_NICHE * SUBREDDITS_NICHE_WEIGHT)
@@ -110,7 +127,8 @@ def find_meme(seen_ids, known_entity_names=None):
             continue
         seen_subs.add(subreddit)
         print(f"attempt {attempt}...")
-        post = get_meme(seen_ids, subreddit, known_entity_names=known_entity_names)
+        post = get_meme(seen_ids, subreddit, known_entity_names=known_entity_names,
+                        video_only=video_only)
         if post:
             return post, subreddit
     return None, None
@@ -124,3 +142,57 @@ def download_image(url):
     with open(path, 'wb') as f:
         f.write(r.content)
     return path
+
+
+def download_video(post):
+    """
+    Download a Reddit-hosted video post. Returns path to merged MP4.
+    DASH streams: video-only at fallback_url, audio at same base /DASH_audio.mp4.
+    Falls back to video-only if audio stream is unavailable or ffmpeg is missing.
+    """
+    fallback_url = post['media']['reddit_video']['fallback_url']
+    # Base: https://v.redd.it/{id}/
+    match = re.match(r'(https://v\.redd\.it/[^/]+/)', fallback_url)
+    if not match:
+        raise ValueError(f"Cannot parse Reddit video base URL: {fallback_url}")
+    base = match.group(1)
+
+    headers = {'User-Agent': 'unit7bot/0.2'}
+    tmp = tempfile.gettempdir()
+    video_path = os.path.join(tmp, 'reddit_video_raw.mp4')
+    audio_path = os.path.join(tmp, 'reddit_audio_raw.mp4')
+    merged_path = os.path.join(tmp, 'reddit_video_merged.mp4')
+
+    # Download video stream
+    r = requests.get(base + 'DASH_720.mp4', headers=headers, timeout=60)
+    if not r.ok:
+        r = requests.get(base + 'DASH_480.mp4', headers=headers, timeout=60)
+    r.raise_for_status()
+    with open(video_path, 'wb') as f:
+        f.write(r.content)
+
+    # Download audio stream (may not exist for silent videos)
+    has_audio = False
+    try:
+        ar = requests.get(base + 'DASH_audio.mp4', headers=headers, timeout=15)
+        if ar.ok:
+            with open(audio_path, 'wb') as f:
+                f.write(ar.content)
+            has_audio = True
+    except Exception:
+        pass
+
+    # Merge with ffmpeg if audio is available
+    if has_audio:
+        try:
+            result = subprocess.run(
+                ['ffmpeg', '-y', '-i', video_path, '-i', audio_path,
+                 '-c:v', 'copy', '-c:a', 'aac', '-shortest', merged_path],
+                capture_output=True, timeout=60
+            )
+            if result.returncode == 0:
+                return merged_path
+        except Exception as e:
+            print(f"  ffmpeg merge failed: {e}")
+
+    return video_path

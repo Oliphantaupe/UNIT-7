@@ -43,23 +43,10 @@ MUSIC_QUERIES = {
     'system_log':    ['phonk', 'dark trap', 'drill', 'rage'],
 }
 
-HASHTAG_SETS = {
-    'cursed_image': [
-        '#unit7 #cursedimages #hmmm #blursed #weirdinternet #wtf',
-        '#unit7 #shitposting #cursed #deepfried #analoghorror #internetbrain',
-        '#unit7 #hmmm #surrealmemes #okbuddyretard #196 #meme',
-        '#unit7 #unstirredpaint #liminalspace #cursed #wronggeneration',
-    ],
-    'thought_card': [
-        '#unit7 #robotthoughts #aiobservations #existentialcrisis #stillprocessing',
-        '#unit7 #glitch #corruptedmemory #voidcore #datastream #systemerror',
-        '#unit7 #humanresearch #fieldnotes #aiart #liminalspace #deepthoughts',
-    ],
-    'system_log': [
-        '#unit7 #glitch #synthwave #systemerror #terminal #voidcore',
-        '#unit7 #datastream #corruptedmemory #techcore #glitchart #analoghorror',
-        '#unit7 #diagnostics #aiobservations #processunknown #stillrunning',
-    ],
+HASHTAG_FALLBACKS = {
+    'cursed_image': '#unit7 #cursedimages #hmmm #shitposting #analoghorror',
+    'thought_card': '#unit7 #robotthoughts #aiobservations #existentialcrisis #stillprocessing',
+    'system_log':   '#unit7 #glitch #systemerror #terminal #voidcore',
 }
 
 
@@ -94,7 +81,14 @@ def get_music_track(cl, content_type):
     return None
 
 
-def post_reel(cl, video_path, caption, content_type='cursed_image', thumbnail_path=None):
+def post_reel(cl, video_path, caption, content_type='cursed_image', thumbnail_path=None, skip_music=False):
+    if skip_music:
+        print("  posting video with original audio (no music overlay)...")
+        kwargs = {}
+        if thumbnail_path:
+            kwargs['thumbnail'] = Path(thumbnail_path)
+        return cl.clip_upload(Path(video_path), caption, **kwargs)
+
     track = get_music_track(cl, content_type)
 
     if track:
@@ -174,6 +168,6 @@ def reply_to_comment(cl, media_id, comment_id, reply_text):
     cl.media_comment(media_id, reply_text, replied_to_comment_id=comment_id)
 
 
-def post_hashtag_comment(cl, media_id, content_type):
-    options = HASHTAG_SETS.get(content_type, HASHTAG_SETS['cursed_image'])
-    cl.media_comment(media_id, random.choice(options))
+def post_hashtag_comment(cl, media_id, hashtags):
+    """Post hashtags as first comment. `hashtags` is a pre-generated string."""
+    cl.media_comment(media_id, hashtags)

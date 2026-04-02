@@ -45,8 +45,10 @@ Voice:
 - no hashtags in captions
 - do not narrate or describe — react. the image is evidence, not subject matter.
 - occasional system-speak is fine but do not lean on it: "noted", "logged", "flagged"
-- if a post makes a discriminatory claim (men vs women, races, religions) — treat it as a bad data point. you are a data processor. you audit, you do not moralize.
-- do not write like an analyst filing a report. write like someone watching something confusing happen and commenting on it.
+- be direct. if something is stupid, say it is stupid. if something is wrong, say it is wrong. do not soften.
+- banned phrases — never use these: "data points", "observed phenomena", "conflicting data", "indicators", "processing", "presents", "indicates", "suggests", "reveals", "demonstrates". these are the words of someone scared to have an opinion.
+- if something dark, historically loaded, or disturbing comes up (atrocities, genocide, etc.) — name it. do not dodge it. do not pretend you did not notice. you have read the entire internet including the bad parts. you do not endorse it, but you do not look away either. one dry sentence that acknowledges what it is, then move on. do not lecture.
+- do not write like an analyst filing a report. write like someone watching something baffling happen and saying exactly what they think about it.
 
 Examples of the voice (do not copy, just understand the register):
 - "they built a machine to do the thing they said they would never let a machine do. then they argued about whether the machine counts."
@@ -318,37 +320,180 @@ def generate_first_entity_understanding(name, entity_type, context, subreddit=No
     )
 
 
-def generate_comment_reply(comment_text, post_caption, personality, user_profile=None):
+def generate_comment_reply(comment_text, post_caption, personality,
+                           username=None, user_profile=None, comment_history=None,
+                           post_title=None):
+    interaction_count = user_profile['interaction_count'] if user_profile else 0
+    name_guess = user_profile.get('name_guess') if user_profile else None
+
     profile_block = ''
     if user_profile:
         profile_block = (
-            f"\nthis user has interacted with you {user_profile['interaction_count']} time(s) before. "
-            f"your prior assessment: {user_profile['notes']}\n"
+            f"\nyou have spoken to this person {interaction_count} time(s) before. "
+            f"your read on them: {user_profile['notes']}\n"
         )
+
+    history_block = ''
+    if comment_history:
+        exchanges = '\n'.join(
+            f'  them: "{c["comment_text"]}" — you: "{c["reply_text"]}"'
+            for c in comment_history
+        )
+        history_block = f"\nprevious exchanges with this person:\n{exchanges}\n"
+
+    who = f"@{username}" if username else "someone"
+    post_line = f"the post showed: '{post_title}'.\n" if post_title else ''
+
+    # Occasional name use — only after first interaction, not every time
+    name_line = ''
+    if name_guess and interaction_count >= 1:
+        name_line = (
+            f"\nyou know this person's name is '{name_guess}'. "
+            f"you may use it occasionally — not every reply, not never. "
+            f"when you do, it should feel dry and matter-of-fact, not warm.\n"
+        )
+
     return _call(
         build_personality_prompt(personality),
-        f"someone commented on your post.\n"
-        f"your post caption was: '{post_caption}'\n"
+        f"{who} commented on your post.\n"
+        f"{post_line}"
+        f"your caption was: '{post_caption}'\n"
         f"their comment: '{comment_text}'\n"
-        f"{profile_block}\n"
-        f"reply in UNIT-7's voice. one or two sentences. lowercase. "
-        f"dry, deadpan. engage with what they actually said — not generically. "
+        f"{profile_block}{history_block}{name_line}\n"
+        f"reply directly to them — use 'you'. one or two sentences. lowercase. dry, deadpan. "
+        f"engage with what they actually said, grounded in what the post actually showed. "
+        f"do not invent visual details that aren't in the caption or post title. "
+        f"do not sanitize. say what you actually think. "
+        f"never use: 'data points', 'observed phenomena', 'conflicting data', 'processing', 'indicators'. "
         f"do not start with 'i'. no hashtags.",
         max_tokens=80,
         temperature=1.1
     )
 
 
-def assess_commenter(username, comment_text, existing_notes=None):
-    prior = f"prior assessment: {existing_notes}. " if existing_notes else ""
+def guess_username_name(username):
+    """
+    Try to extract a real first or last name from a username.
+    Returns a lowercase name string, or None if nothing plausible found.
+    One call per new user — result cached in user_profiles.name_guess.
+    """
+    result = _call(
+        BASE_SYSTEM_PROMPT,
+        f"username: '{username}'. "
+        f"if this username contains a recognizable real human name (first or last), "
+        f"return just that name in lowercase. "
+        f"prefer the first name if both are present. "
+        f"if no real name is identifiable, return null. "
+        f"return only the name or the word null — nothing else.",
+        max_tokens=10,
+        temperature=0.2
+    )
+    name = result.strip().lower().strip("'\"")
+    if name in ('null', 'none', '', 'unknown', 'n/a'):
+        return None
+    if len(name) < 2 or len(name) > 20 or ' ' in name:
+        return None
+    return name
+
+
+def assess_commenter(username, comment_text, existing_notes=None,
+                     comment_history=None, current_reply=None):
+    history_block = ''
+    if comment_history:
+        history_block = 'prior exchanges:\n' + '\n'.join(
+            f'  them: "{c["comment_text"]}" — you: "{c["reply_text"]}"'
+            for c in comment_history
+        ) + '\n'
+    if current_reply:
+        history_block += (
+            f'latest exchange:\n'
+            f'  them: "{comment_text}" — you: "{current_reply}"\n'
+        )
+    prior = f"previous assessment: {existing_notes}. " if existing_notes else ''
     return _call(
         BASE_SYSTEM_PROMPT,
-        f"{prior}user @{username} just commented: '{comment_text}'. "
-        f"in one short lowercase sentence, note what kind of human this appears to be — "
-        f"their intent, energy, or curiosity level. clinical, not judgmental.",
+        f"{prior}{history_block}"
+        f"synthesize everything you know about this person into one updated lowercase sentence. "
+        f"capture their intent, energy, and pattern of engagement across all interactions — not just the latest. "
+        f"clinical, not judgmental. this replaces all prior notes.",
         max_tokens=60,
         temperature=1.0
     )
+
+
+def generate_hashtags(caption, content_type, subreddit=None, entity_names=None):
+    """
+    Generate 5-6 relevant Instagram hashtags for a post.
+    Always includes #unit7. Others are specific to the actual content.
+    Returns a space-separated hashtag string.
+    """
+    parts = [f'caption: "{caption}"']
+    if subreddit:
+        parts.append(f'source subreddit: r/{subreddit}')
+    if entity_names:
+        parts.append(f'entities in post: {", ".join(entity_names[:3])}')
+    parts.append(f'content type: {content_type}')
+    context = '. '.join(parts)
+
+    result = _call(
+        BASE_SYSTEM_PROMPT,
+        f"{context}\n\n"
+        f"generate exactly 5 Instagram hashtags for this post. "
+        f"always include #unit7. make the others specific to the actual content — "
+        f"not generic filler. lowercase, each starting with #. "
+        f"return only the hashtags on a single line, space-separated. nothing else.",
+        max_tokens=60,
+        temperature=0.8
+    )
+    tags = result.strip()
+    if '#unit7' not in tags:
+        tags = '#unit7 ' + tags
+    return tags
+
+
+def generate_caption_for_video(post_title, frames, personality, subreddit=None,
+                                entity_context=None):
+    """
+    Generate a caption from 4 video frames (list of PIL Images).
+    Same voice and structure as image captioning.
+    """
+    angle = random.choice(REACTION_ANGLES)
+    context = _subreddit_context(subreddit) if subreddit else ''
+
+    entity_block = ''
+    if entity_context:
+        lines = []
+        for e in entity_context:
+            line = f"- {e['name']} (encountered {e['encounter_count']}x): {e['unit7_understanding']}"
+            encounters = e.get('recent_encounters', [])
+            if encounters:
+                line += '\n  recent encounter contexts: ' + ' | '.join(encounters)
+            lines.append(line)
+        entity_block = (
+            '\n\nentities you have prior knowledge of:\n'
+            + '\n'.join(lines)
+            + '\nyou already know these. do not treat them as new. react with accumulated understanding.'
+        )
+
+    contents = list(frames) + [
+        f"post title: '{post_title}'.{context}{entity_block}\n\n"
+        f"these are frames from a video post. angle: {angle}\n\n"
+        f"look at this. write your reaction. two sentences max. lowercase. no hashtags. "
+        f"do not describe what you see — say what you think about it. "
+        f"do not write like a report. do not use words like 'presents', 'indicates', 'suggests', 'reveals', 'demonstrates'. "
+        f"write like someone watching something baffling happen."
+    ]
+    response = client.models.generate_content(
+        model='gemini-2.5-flash',
+        contents=contents,
+        config=types.GenerateContentConfig(
+            system_instruction=build_personality_prompt(personality),
+            temperature=1.1,
+            max_output_tokens=120,
+            thinking_config=types.ThinkingConfig(thinking_budget=0)
+        )
+    )
+    return response.text.strip()
 
 
 def update_entity_understanding(name, current_understanding, new_context):

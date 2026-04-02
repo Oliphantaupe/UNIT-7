@@ -3,7 +3,7 @@ import tempfile
 import textwrap
 
 from PIL import Image, ImageDraw, ImageFont
-from moviepy.editor import ImageClip
+from moviepy.editor import ImageClip, VideoFileClip
 
 FONT = 'fonts/IBMPlexMono-Regular.ttf'
 BG_COLOR = '#0a0a0a'
@@ -129,6 +129,60 @@ def make_thumbnail(content_type):
     path = os.path.join(tempfile.gettempdir(), f'thumbnail_{content_type}.jpg')
     img.save(path, quality=95)
     return path
+
+
+def extract_video_frames(video_path, count=4):
+    """
+    Extract `count` evenly-spaced frames from a video as PIL Images.
+    Used to pass representative frames to Gemini for video captioning.
+    """
+    clip = VideoFileClip(video_path)
+    duration = clip.duration
+    frames = []
+    for i in range(count):
+        t = min(duration * i / max(count - 1, 1), duration - 0.05)
+        frame = clip.get_frame(t)
+        frames.append(Image.fromarray(frame.astype('uint8')))
+    clip.close()
+    return frames
+
+
+def process_video_reel(video_path, max_duration=60):
+    """
+    Prepare a Reddit video for Instagram Reels:
+    - Trim to max_duration seconds
+    - Center-crop to 9:16 (1080x1920)
+    Returns path to the processed MP4.
+    """
+    clip = VideoFileClip(video_path)
+
+    if clip.duration > max_duration:
+        clip = clip.subclip(0, max_duration)
+
+    w, h = clip.size
+    target_ratio = 9 / 16  # width / height
+    current_ratio = w / h
+
+    if current_ratio > target_ratio:
+        # Too wide — crop sides
+        new_w = int(h * target_ratio)
+        x1 = (w - new_w) // 2
+        clip = clip.crop(x1=x1, width=new_w)
+    elif current_ratio < target_ratio:
+        # Too tall — crop top/bottom
+        new_h = int(w / target_ratio)
+        y1 = (h - new_h) // 2
+        clip = clip.crop(y1=y1, height=new_h)
+
+    clip = clip.resize((1080, 1920))
+
+    out_path = os.path.join(tempfile.gettempdir(), 'reddit_reel.mp4')
+    clip.write_videofile(
+        out_path, fps=30, codec='libx264', audio_codec='aac',
+        logger=None, preset='ultrafast'
+    )
+    clip.close()
+    return out_path
 
 
 def make_reel(image_path, duration=6):

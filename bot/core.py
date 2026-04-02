@@ -1,3 +1,4 @@
+import os
 import random
 import time
 
@@ -5,6 +6,9 @@ from bot import db, gemini, instagram, reddit, render
 
 
 CONTENT_WEIGHTS = [80, 12, 8]  # cursed_image, thought_card, system_log
+FORCE_VIDEO = os.environ.get('FORCE_VIDEO', '').lower() in ('1', 'true', 'yes')
+
+MAX_REPLIES_PER_POST = 3  # max comments UNIT-7 replies to per post per run
 
 LOG_CAPTIONS = [
     "running diagnostics. results inconclusive.",
@@ -14,46 +18,113 @@ LOG_CAPTIONS = [
 ]
 
 
+def _do_reply(cl, post, comment, personality, replied_ids):
+    """
+    Attempt to reply to a single comment. Returns True if reply was sent.
+    Shared by both top-level comment and tagged-reply flows.
+    """
+    comment_id = str(comment.pk)
+    if comment_id in replied_ids:
+        return False
+    if comment.user.username.lower() == instagram.IG_USERNAME.lower():
+        return False
+
+    username = comment.user.username
+    profile = db.get_user_profile(username)
+    history = db.get_user_comment_history(username, limit=3)
+
+    name_guess = profile.get('name_guess') if profile else None
+    if name_guess is None:
+        name_guess = gemini.guess_username_name(username)
+
+    reply = gemini.generate_comment_reply(
+        comment.text, post['caption'], personality,
+        username=username,
+        user_profile=profile,
+        comment_history=history if history else None,
+        post_title=post.get('post_title'),
+    )
+    if not reply:
+        return False
+    try:
+        instagram.reply_to_comment(cl, post['media_id'], comment_id, reply)
+        db.log_comment_reply(comment_id, post['post_id'], username, comment.text, reply)
+        notes = gemini.assess_commenter(
+            username, comment.text,
+            existing_notes=profile['notes'] if profile else None,
+            comment_history=history if history else None,
+            current_reply=reply,
+        )
+        db.upsert_user_profile(username, notes, name_guess=name_guess)
+        replied_ids.add(comment_id)
+        print(f"  replied to @{username}: {reply[:60]}...")
+        return True
+    except Exception as e:
+        print(f"  reply failed: {e}")
+        return False
+
+
 def handle_comment_replies(cl, personality):
     recent_posts = db.get_recent_posts(limit=10)
     replied_ids = db.get_replied_comment_ids()
-    reply_count = 0
+    bot_handle = instagram.IG_USERNAME.lower()
+    total_replies = 0
 
     for post in recent_posts:
-        if reply_count >= 3:
-            break
         comments = instagram.fetch_comments(cl, post['media_id'])
+        post_replies = 0
+
+        # Build candidate list for this post:
+        # - top-level comments (not from bot)
+        # - replies in threads where bot is tagged — always included regardless of random chance
+        tagged = []
+        regular = []
+
         for comment in comments:
-            if reply_count >= 3:
+            if comment.user.username.lower() == bot_handle:
+                continue
+            is_tagged = f'@{bot_handle}' in comment.text.lower()
+            if is_tagged:
+                tagged.append(comment)
+            else:
+                regular.append(comment)
+
+            # Scan reply threads for tags directed at the bot
+            for answer in getattr(comment, 'answers', None) or []:
+                if answer.user.username.lower() == bot_handle:
+                    continue
+                if f'@{bot_handle}' in answer.text.lower():
+                    tagged.append(answer)
+
+        # Reply to tagged mentions first (always), then regular with 40% chance
+        for comment in tagged:
+            if post_replies >= MAX_REPLIES_PER_POST:
                 break
-            comment_id = str(comment.pk)
-            if comment_id in replied_ids:
-                continue
-            if getattr(comment, 'answers', None):  # already has a reply thread
-                continue
+            if _do_reply(cl, post, comment, personality, replied_ids):
+                post_replies += 1
+                total_replies += 1
+
+        for comment in regular:
+            if post_replies >= MAX_REPLIES_PER_POST:
+                break
             if random.random() > 0.4:
                 continue
+            if _do_reply(cl, post, comment, personality, replied_ids):
+                post_replies += 1
+                total_replies += 1
 
-            username = comment.user.username
-            profile = db.get_user_profile(username)
-            reply = gemini.generate_comment_reply(
-                comment.text, post['caption'], personality,
-                user_profile=profile
-            )
-            if not reply:
-                continue
-            try:
-                instagram.reply_to_comment(cl, post['media_id'], comment_id, reply)
-                db.log_comment_reply(comment_id, post['post_id'], username, comment.text, reply)
-                notes = gemini.assess_commenter(username, comment.text, profile['notes'] if profile else None)
-                db.upsert_user_profile(username, notes)
-                print(f"  replied to @{username}: {reply[:60]}...")
-                reply_count += 1
-            except Exception as e:
-                print(f"  reply failed: {e}")
+    if total_replies:
+        print(f"  {total_replies} comment replies posted")
 
-    if reply_count:
-        print(f"  {reply_count} comment replies posted")
+
+def run_replies():
+    """Standalone entrypoint — only handle comment replies, no new post."""
+    print("--- UNIT-7 reply run ---")
+    db.init_db()
+    personality = db.get_personality()
+    cl = instagram.get_client()
+    handle_comment_replies(cl, personality)
+    print("--- reply run complete ---")
 
 
 def run():
@@ -77,31 +148,58 @@ def run():
     )[0]
     print(f"content type selected: {content_type}")
 
+    is_video = False
+    known_names = set()
+    image_path = None
+    subreddit = None
+
+    if FORCE_VIDEO and content_type != 'cursed_image':
+        content_type = 'cursed_image'
+        print("  FORCE_VIDEO: overriding content type to cursed_image")
+
     if content_type == 'cursed_image':
-        post, subreddit = reddit.find_meme(seen_ids, known_entity_names=db.get_all_entity_names())
+        post, subreddit = reddit.find_meme(
+            seen_ids, known_entity_names=db.get_all_entity_names(),
+            video_only=FORCE_VIDEO,
+        )
         if not post:
             print("exhausted all subreddits, no valid meme found. skipping run.")
             return
-        image_path = reddit.download_image(post['url'])
+
+        is_video = post.get('post_hint') == 'hosted:video' and post.get('is_video')
+
+        if is_video:
+            print("  post is a video — downloading DASH streams...")
+            raw_video_path = reddit.download_video(post)
+            frames = render.extract_video_frames(raw_video_path, count=4)
+            # Save first frame as temp jpg for entity identification (same path as identify_entities_in_image)
+            import tempfile as _tf
+            _frame_tmp = _tf.NamedTemporaryFile(suffix='.jpg', delete=False)
+            frames[0].save(_frame_tmp.name)
+            frame_tmp_path = _frame_tmp.name
+            _frame_tmp.close()
+        else:
+            image_path = reddit.download_image(post['url'])
 
         # Title-based entity lookup (multi-word aware)
         known_entities = db.get_entities_by_names(post['title'])
         if known_entities:
             print(f"  known entities in title: {[e['name'] for e in known_entities]}")
 
-        # Visual entity identification — recognize what's actually IN the image
-        image_entity_names = gemini.identify_entities_in_image(post['title'], image_path)
-        if image_entity_names:
-            print(f"  image entities identified: {image_entity_names}")
+        # Visual entity identification — use first frame for videos
+        visual_source = frame_tmp_path if is_video else image_path
+        visual_entity_names = gemini.identify_entities_in_image(post['title'], visual_source)
+        if visual_entity_names:
+            print(f"  visual entities identified: {visual_entity_names}")
 
         # Attach encounter history to repeat entities (encounter_count > 2)
         for entity in known_entities:
             if entity.get('encounter_count', 0) > 2:
                 entity['recent_encounters'] = db.get_entity_encounters(entity['id'], limit=3)
 
-        # For each visually identified entity: fetch from DB or generate + store on the spot
+        # For each visually identified entity: fetch from DB or generate + store
         known_names = {e['name'] for e in known_entities}
-        for name in image_entity_names:
+        for name in visual_entity_names:
             if name in known_names:
                 continue
             existing = db.get_entity(name)
@@ -118,13 +216,20 @@ def run():
                 row = db.get_entity(name)
                 if row:
                     known_entities.append(dict(row))
-                print(f"  new entity from image: {name}")
+                print(f"  new entity from visual: {name}")
             known_names.add(name)
 
-        caption = gemini.generate_caption_for_image(
-            post['title'], image_path, personality, subreddit,
-            entity_context=known_entities or None,
-        )
+        if is_video:
+            caption = gemini.generate_caption_for_video(
+                post['title'], frames, personality, subreddit,
+                entity_context=known_entities or None,
+            )
+        else:
+            caption = gemini.generate_caption_for_image(
+                post['title'], image_path, personality, subreddit,
+                entity_context=known_entities or None,
+            )
+
         post_id = post['id']
         post_title = post['title']
         reddit_score = post['score']
@@ -151,10 +256,32 @@ def run():
     print("posting to instagram...")
 
     thumbnail_path = render.make_thumbnail(content_type)
-    video_path = render.make_reel(image_path)
-    media = instagram.post_reel(cl, video_path, caption, content_type, thumbnail_path=thumbnail_path)
+
+    if content_type == 'cursed_image' and is_video:
+        video_path = render.process_video_reel(raw_video_path)
+    else:
+        video_path = render.make_reel(image_path)
+
+    media = instagram.post_reel(
+        cl, video_path, caption, content_type,
+        thumbnail_path=thumbnail_path,
+        skip_music=is_video,  # Reddit videos already have audio — don't bake on top
+    )
     media_id = str(media.id)
-    instagram.post_hashtag_comment(cl, media_id, content_type)
+
+    # Dynamic hashtags — Gemini generates tags specific to the actual post content
+    entity_names_for_tags = list(known_names) if content_type == 'cursed_image' else None
+    try:
+        hashtags = gemini.generate_hashtags(
+            caption, content_type,
+            subreddit=subreddit if content_type == 'cursed_image' else None,
+            entity_names=entity_names_for_tags,
+        )
+    except Exception as e:
+        print(f"  hashtag generation failed, using fallback: {e}")
+        hashtags = instagram.HASHTAG_FALLBACKS.get(content_type, '#unit7')
+
+    instagram.post_hashtag_comment(cl, media_id, hashtags)
 
     db.log_post(
         post_id, content_type, caption,
@@ -181,7 +308,8 @@ def run():
     # Entity brain — only for meme posts
     if content_type == 'cursed_image':
         print("extracting entities...")
-        entities = gemini.extract_entities(post_title, image_path, caption)
+        entity_image_source = frame_tmp_path if is_video else image_path
+        entities = gemini.extract_entities(post_title, entity_image_source, caption)
         for ent in entities:
             name = ent.get('name', '').strip().lower()
             etype = ent.get('type', 'thing')
