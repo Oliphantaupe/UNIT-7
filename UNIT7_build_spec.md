@@ -1,6 +1,6 @@
 # UNIT-7 — Build Spec
 
-Current and authoritative. Reflects the actual codebase as of March 2026.
+Current and authoritative. Reflects the actual codebase as of April 2026.
 
 ---
 
@@ -17,13 +17,13 @@ It posts twice daily. It accumulates memory. Its worldview is built entirely fro
 | Component | Tool | Notes |
 |---|---|---|
 | Instagram posting | instagrapi | Private API, username+password, no Meta developer account |
-| AI captions | Google Gemini 2.5 Flash | Multimodal — sees the actual image |
+| AI captions | Google Gemini 2.5 Flash | Multimodal — sees the actual image; all AI generation |
 | Reddit content | Public JSON API | `reddit.com/r/{sub}/hot.json` — no auth, no registration |
 | Image rendering | Pillow | 1080×1080, terminal typography |
 | Video rendering | MoviePy | Still image → MP4 reel, libx264 |
 | Memory & storage | SQLite | Local, no external service, Spark-readable |
 | Scheduling | Render cron job | `0 9,19 * * *` — 9 AM and 7 PM UTC |
-| Style draft model | Phi-3.5 Mini fine-tuned (LoRA) | Local GPU only (transformers.pipeline), graceful skip on Render |
+| Style draft model | none — Gemini only | Local model removed; Render is CPU-only |
 | Analytics (school) | PySpark on Databricks CE | Free, not deployed to Render |
 | Dashboard (school) | Streamlit | Free, Streamlit Community Cloud |
 | Streaming (school) | Kafka + Spark Structured Streaming | Local Docker only |
@@ -48,12 +48,6 @@ It posts twice daily. It accumulates memory. Its worldview is built entirely fro
 **Reddit**
 - No account or API key needed
 - Public endpoint: `https://www.reddit.com/r/{subreddit}/hot.json`
-
-**HuggingFace Hub**
-- Fine-tuned Phi-3.5 Mini Instruct (LoRA merged) hosted at `Oliphantaupe/unit7-phi35-mini`
-- Loaded locally via `transformers.pipeline` with fp16 + GPU — requires CUDA
-- Gracefully skips on CPU-only environments (Render) — Gemini caption still generated without style seed
-- Credentials: `HF_MODEL_ID` (model repo ID)
 
 ### School project only (never on Render)
 
@@ -83,7 +77,6 @@ UNIT-7/
 │   ├── db.py                            # All SQLite reads/writes
 │   ├── reddit.py                        # Scraping, scoring, downloading
 │   ├── gemini.py                        # All Gemini API calls
-│   ├── hf_model.py                      # Local Phi-3.5 Mini style draft via transformers.pipeline (GPU only)
 │   ├── render.py                        # Pillow image rendering + MoviePy reel
 │   └── instagram.py                     # instagrapi client + runtime patch
 │
@@ -100,17 +93,12 @@ UNIT-7/
 ├── data/
 │   ├── parquet/
 │   │   └── corpus.parquet               # Full corpus export (21,544 posts)
-│   ├── faiss_index.bin                  # Precomputed FAISS index for title embeddings
-│   ├── training_data.jsonl              # Synthetic UNIT-7 training examples (8,000)
-│   ├── training_data_train.jsonl        # 90% split for fine-tuning
-│   └── training_data_val.jsonl          # 10% split for validation
+│   └── faiss_index.bin                  # Precomputed FAISS index for title embeddings
 │
 ├── analytics/                           # Big Data school project — never deployed
 │   ├── requirements-analytics.txt       # Analytics deps (pyspark, sentence-transformers, etc.)
 │   ├── build_corpus.py                  # Scrapes 28 subreddits → corpus.parquet + SQLite
 │   ├── build_embeddings.py              # Sentence-transformer embeddings + FAISS → corpus_neighbors
-│   ├── generate_training_data.py        # Gemini batch → synthetic UNIT-7 training data
-│   ├── finetune.py                      # LoRA fine-tune Phi-3.5 Mini locally → merge + upload to HF Hub
 │   ├── seed_entities.py                 # Pre-seed entity table with corpus-biased knowledge
 │   ├── notebook_poc.ipynb               # Databricks PySpark PoC — subreddit analysis + ML
 │   ├── batch_refresh.py                 # Weekly Spark batch pool refresh → content_pool table
@@ -132,7 +120,6 @@ UNIT-7/
 GEMINI_API_KEY=AIza...
 IG_USERNAME=unit7_handle
 IG_PASSWORD=...
-HF_MODEL_ID=Oliphantaupe/unit7-phi35-mini
 UNIT7_DB_PATH=db/unit7.db         # Optional — defaults to db/unit7.db
 ```
 
@@ -147,8 +134,6 @@ Pillow
 python-dotenv
 instagrapi
 moviepy
-transformers
-torch
 ```
 
 ---
@@ -174,8 +159,7 @@ main.py
         │     reddit.download_image(url)
         │     db.get_entities_by_names(title_words) look up pre-seeded or accumulated entity knowledge
         │     db.get_corpus_neighbors(post_id)     find 5 most similar posts UNIT-7 "has seen before"
-        │     hf_model.generate_style_seed()       fine-tuned Phi-3.5 Mini draft reaction sentence (local GPU)
-        │     gemini.generate_caption_for_image()  multimodal: image + title + entities + neighbors + draft
+        │     gemini.generate_caption_for_image()  multimodal: image + title + entities + neighbors
         │     → entity brain: extract, upsert, log encounters
         │
         ├── if thought_card:
@@ -186,9 +170,10 @@ main.py
         │     gemini.generate_system_log()         6 key:value lines, terminal format
         │     render.make_system_log()             white IBM Plex Mono on black, blinking cursor
         │
-        ├── render.make_reel()                     ImageClip → MP4, 6s, libx264, no audio
+        ├── render.make_reel()                     ImageClip → MP4, 6s, libx264
         ├── instagram.get_client()                 loads session or logs in fresh
-        ├── instagram.post_reel()                  cl.clip_upload()
+        ├── instagram.get_music_track()            search phonk/dark trap/drill/rage by content type
+        ├── instagram.post_reel()                  cl.clip_upload() with clips_audio_metadata
         ├── instagram.post_hashtag_comment()       content-type matched hashtag set
         │
         ├── db.log_post()                          id, type, caption, subreddit, reddit_score, timestamp
@@ -197,15 +182,33 @@ main.py
         └── db.log_observation()                   permanent memory
 ```
 
+### Comment Replies & User Profiling
+
+At the start of each run, UNIT-7 fetches recent posts, finds unanswered comments, and randomly replies (40% chance per comment, max 3 per run) in UNIT-7's voice using Gemini.
+
+- `instagram.fetch_comments()` — fetches recent comments via `cl.media_comments()`
+- `instagram.reply_to_comment()` — replies via `cl.media_comment()` with `replied_to_comment_id`
+- `db.log_comment_reply()` — prevents double-replies across sessions
+- `db.upsert_user_profile()` — creates/updates `user_profiles` table entry per commenter
+- Before replying, past interaction context is queried and passed to Gemini — replies feel continuous across sessions
+
+### Music on Reels
+
+All reels have audio baked in at upload time:
+
+- `instagram.get_music_track()` — searches by vibe keyword per content type (phonk/dark trap/drill/rage)
+- Track audio downloaded via `track_download_by_url`, merged into MP4 with moviepy
+- Uploaded via `cl.clip_upload()` with correct nested `clips_audio_metadata` format
+- Do NOT use `clip_upload_as_reel_with_music()` — returns 500s
+
 ### Hybrid Inference Pipeline (cursed_image only)
 
-UNIT-7's captions are not improvised from scratch. They are shaped by three layers of prior data:
+UNIT-7's captions are not improvised from scratch. They are shaped by two layers of prior data:
 
 1. **Corpus RAG** — `corpus_neighbors` table holds the 5 most similar posts (by title embedding) that UNIT-7 has "previously processed." Gemini sees these as context: *you are not starting from zero.*
-2. **Style draft** — LoRA fine-tuned Phi-3.5 Mini Instruct (`Oliphantaupe/unit7-phi35-mini`, 3.8B params) generates a first-draft reaction sentence given the title + source subreddit + neighbor context. Trained on 8,000 synthetic UNIT-7 observations generated via Gemini batch. GPU-only — gracefully skips on Render (CPU).
-3. **Entity memory** — Pre-seeded knowledge of ~63 common internet entities (people, memes, institutions, concepts) shaped by how UNIT-7's training communities (r/shitposting, r/okbuddyretard, etc.) perceive them. Accumulated live on every meme post encounter.
+2. **Entity memory** — Pre-seeded knowledge of ~63 common internet entities (people, memes, institutions, concepts) shaped by how UNIT-7's training communities (r/shitposting, r/okbuddyretard, etc.) perceive them. Accumulated live on every meme post encounter.
 
-Gemini receives all three layers and synthesizes the final caption. If the HF model is unavailable, Gemini generates fine without the style draft — graceful degradation by design.
+Gemini receives both layers and synthesizes the final caption directly — no local model involved.
 
 ---
 
@@ -268,6 +271,20 @@ corpus_neighbors (
     neighbor_titles TEXT,        -- JSON array of 5 titles
     neighbor_subreddits TEXT,    -- JSON array of 5 subreddit names
     similarity_scores TEXT       -- JSON array of 5 float scores
+)
+
+replied_comments (
+    comment_id TEXT PRIMARY KEY,
+    post_id TEXT,
+    username TEXT,
+    timestamp TEXT
+)
+
+user_profiles (
+    username TEXT PRIMARY KEY,
+    interaction_count INTEGER,
+    last_reply TEXT,
+    notes TEXT
 )
 ```
 
@@ -345,7 +362,7 @@ Think: Robot Rick from Rick and Morty, if he had a very understated Instagram ac
 - Occasional system-speak: "this has been logged", "flagged for further review", "process unknown"
 - References accumulated observations when natural
 
-### Memory System (Three Layers)
+### Memory System (Two Layers — cursed_image)
 
 **Layer 1 — Rolling observations (12 most recent)**
 After every post, Gemini extracts a one-sentence observation. The last 12 are injected into every future prompt. The worldview accumulates.
@@ -353,8 +370,8 @@ After every post, Gemini extracts a one-sentence observation. The last 12 are in
 **Layer 2 — Entity brain (63 pre-seeded + live accumulation)**
 UNIT-7 has baseline knowledge of ~63 common internet entities — shaped by how r/shitposting, r/okbuddyretard, r/cursedmemes etc. collectively perceive them. Not neutral. Biased by the corpus. On every meme post, entities are extracted, their understanding updated, encounters logged.
 
-**Layer 3 — Corpus RAG (21,544 posts, FAISS-indexed)**
-Every meme post retrieves the 5 most similar titles from the corpus. Gemini is told: *you are not starting from zero. you have seen variations of this before.* The fine-tuned model also generates a first-draft reaction using these neighbors as context.
+**Corpus RAG (21,544 posts, FAISS-indexed)**
+Every meme post retrieves the 5 most similar titles from the corpus. Gemini is told: *you are not starting from zero. you have seen variations of this before.*
 
 ```
 post 1:   "humans document their failures and share them willingly."
@@ -383,10 +400,8 @@ Both generated post types use the same terminal aesthetic:
 3. **Build command:** `pip install -r requirements.txt`
 4. **Start command:** `python main.py`
 5. **Schedule:** `0 9,19 * * *`
-6. **Environment variables:** `GEMINI_API_KEY`, `IG_USERNAME`, `IG_PASSWORD`, `HF_MODEL_ID`, `UNIT7_DB_PATH=/data/unit7.db`
+6. **Environment variables:** `GEMINI_API_KEY`, `IG_USERNAME`, `IG_PASSWORD`, `UNIT7_DB_PATH=/data/unit7.db`
 7. **Persistent Disk:** mount at `/data`, 1 GB (~$0.25/month) — keeps SQLite alive between runs
-
-Note: `HF_MODEL_ID` enables the fine-tuned style draft. The model loads on first run and is cached in memory for the session. If unset, the bot degrades gracefully — Gemini still generates without the draft.
 
 No token renewals. No 60-day deadlines. The only maintenance risk is Instagram flagging Render's IP — fix by logging in manually once from a browser.
 
@@ -396,13 +411,13 @@ No token renewals. No 60-day deadlines. The only maintenance risk is Instagram f
 
 Project subject validated. Three deliverables:
 
-### Corpus + Fine-Tuning Pipeline ✅ complete
+### Corpus Pipeline ✅ complete
 
 1. **`analytics/build_corpus.py`** — scrapes 28 subreddits via Reddit public JSON API. 21,544 posts collected. Output: `data/parquet/corpus.parquet` + `corpus` SQLite table.
 2. **`analytics/build_embeddings.py`** — embeds all titles with `sentence-transformers/all-MiniLM-L6-v2`, builds FAISS IndexFlatIP, precomputes top-5 neighbors per post. Output: `corpus_neighbors` SQLite table + `data/faiss_index.bin`.
-3. **`analytics/generate_training_data.py`** — stratified sample of 8,000 titles across 28 subreddits. Gemini generates synthetic UNIT-7 observations. Output: `data/training_data.jsonl` (+ train/val splits).
-4. **`analytics/finetune.py`** — LoRA fine-tunes Phi-3.5 Mini Instruct (3.8B params) locally on RTX 4080. 3 epochs, effective batch 32 (batch 4 × grad accum 8). LoRA r=16, alpha=32, targets qkv/o/gate_up/down projections. Final loss ~1.49. Merges adapter + uploads to `Oliphantaupe/unit7-phi35-mini`.
-5. **`analytics/seed_entities.py`** — pre-seeds entity table with corpus-biased knowledge of 63 entities. One-time run; live entity brain builds on top.
+3. **`analytics/seed_entities.py`** — pre-seeds entity table with corpus-biased knowledge of 63 entities. One-time run; live entity brain builds on top.
+
+Note: `generate_training_data.py` and `finetune.py` were used to produce the Phi-3.5 Mini LoRA checkpoint (now removed). The fine-tuning pipeline is complete but the model is no longer used — Render is CPU-only and Gemini handles all generation directly.
 
 ### PoC + Dashboard (due April 19) ✓ written
 - `analytics/notebook_poc.ipynb` on Databricks Community Edition
@@ -426,39 +441,6 @@ Project subject validated. Three deliverables:
 
 ## Future Features
 
-### Music on Reels
-Instagram's `configure_to_clips` endpoint returns 500s when music metadata is included via instagrapi on new accounts. The track search works (`cl.search_music()` returns tracks after the runtime patch). Things to try as the account ages:
-- `clip_upload_as_reel_with_music()` with a longer video (>15s)
-- `clip_upload()` with only `clips_audio_metadata` in `extra_data`
-- Build a `music_canon` table of hand-picked canonical IDs with vibe tags — UNIT-7 always plays the same 20-30 tracks it "likes"
-- Per-content-type queries: cursed_image → phonk/dark trap, thought_card → lofi/ambient, system_log → synthwave/dark ambient
-
-### Comment Replies
-At the start of each run, fetch recent posts, find unanswered comments, randomly reply (40% chance per comment, max 3 per run) in UNIT-7's voice using Gemini.
-- `cl.media_comments(media_id)` to fetch
-- `cl.media_comment(media_id, text, replied_to_comment_id=comment_id)` to reply
-- Check `comment.answers` to skip already-replied comments
-
-### User Profiling & Adaptive Replies
-- `user_profiles` table: `username, interaction_count, last_reply, notes`
-- Before replying, query the table — pass past interaction context to Gemini
-- Reply feels continuous across sessions ("this user was aggressive before", "this user seems genuinely curious")
-- Create profile on first interaction, update on each subsequent one
-
-### Priority Engagement List
-- `vip_users` table: specific usernames that always get a reply regardless of random chance
-- Useful for seeding early engagement with accounts that could amplify UNIT-7
-- Managed manually via SQLite
-
-### Instagram Creator Scraping
-Additional content source beyond Reddit: scrape public accounts (@beigecardigan, @daquan, @cursed.image5 etc.) using `cl.user_medias(user_id, amount)`. Add to content pool alongside Reddit posts.
-
-### Curated Musical Identity
-Hand-picked `music_canon` table with canonical IDs, titles, artists, vibe tags. UNIT-7 develops a consistent musical taste — always draws from the same set of tracks it "likes", not random search results. Gives the account a distinct personality layer.
-
-### Dynamic Hashtags
-Instead of picking from fixed sets, pass the caption and post content to Gemini and ask it to generate 5-6 relevant hashtags. Tags would reflect the actual subject matter of the post (e.g. a Garfield horror post gets `#garfield #cosmichorror` instead of generic `#cursedimages`). Could be a hybrid: a few generated tags + one or two fixed brand tags (`#unit7`) always included.
-
 ### Text Overlay on Reels
 Burn a short piece of the caption directly onto the reel video using Pillow before encoding with MoviePy. Rules to keep it readable:
 - For meme posts: 1-2 words max, small font, bottom-left corner — a fragment, not the full caption ("this has been logged", "flagged", "process unknown")
@@ -475,6 +457,15 @@ Extend the bot to source and repost Reddit video posts in addition to images —
 - **Filter change**: `bot/reddit.py` currently filters to `post_hint == 'image'` — add `post_hint == 'hosted:video'` as a second valid type with separate download handling
 - Videos introduce more content variety with zero additional cost
 
+### Dynamic Hashtags
+Instead of picking from fixed sets, pass the caption and post content to Gemini and ask it to generate 5-6 relevant hashtags. Tags would reflect the actual subject matter of the post (e.g. a Garfield horror post gets `#garfield #cosmichorror` instead of generic `#cursedimages`). Could be a hybrid: a few generated tags + one or two fixed brand tags (`#unit7`) always included.
+
+### Instagram Creator Scraping
+Additional content source beyond Reddit: scrape public accounts (@beigecardigan, @daquan, @cursed.image5 etc.) using `cl.user_medias(user_id, amount)`. Add to content pool alongside Reddit posts.
+
+### Curated Musical Identity
+Hand-picked `music_canon` table with canonical IDs, titles, artists, vibe tags. UNIT-7 develops a consistent musical taste — always draws from the same set of tracks it "likes", not random search results. Gives the account a distinct personality layer.
+
 ---
 
-*Last updated: April 2 2026. Phi-3.5 Mini LoRA fine-tune complete. 7,994 training examples, final loss 1.49. Model live at Oliphantaupe/unit7-phi35-mini.*
+*Last updated: April 2 2026. Local Phi-3.5 Mini LoRA model removed — Render is CPU-only, Gemini handles all generation. UNIT-7 voice rewritten: baffled by humans, not analytical. Comment replies and user profiling now built and active.*

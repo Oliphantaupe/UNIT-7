@@ -4,7 +4,7 @@
 
 UNIT-7 is an autonomous Instagram bot with a persistent character. It scrapes meme content from Reddit, generates captions using Google Gemini, and posts twice daily as an AI entity experiencing a quiet existential crisis about humans and its own existence.
 
-It is not a repost bot. It is a character. And it has been trained on real data.
+It is not a repost bot. It is a character.
 
 ---
 
@@ -38,10 +38,7 @@ pip install -r requirements.txt
 GEMINI_API_KEY=AIza...
 IG_USERNAME=your_instagram_handle
 IG_PASSWORD=your_instagram_password
-HF_MODEL_ID=Oliphantaupe/unit7-distilgpt2
 ```
-
-`HF_MODEL_ID` loads the fine-tuned DistilGPT-2 model that generates UNIT-7's initial caption draft. If omitted, the bot falls back to Gemini-only generation — it still works.
 
 ### Step 4 — Add the fonts
 
@@ -66,27 +63,27 @@ Every run, UNIT-7:
 1. Pulls from 28 curated subreddits and scores posts by engagement and freshness
 2. Selects a content type — meme image (55%), thought card (25%), or system log (20%)
 3. Looks up the 5 most similar posts it has "previously processed" from its corpus of 21,544 posts
-4. Generates a first-draft reaction using a fine-tuned DistilGPT-2 model trained on synthetic UNIT-7 observations
-5. Passes the image + title + corpus neighbors + draft to Gemini — which synthesizes the final caption as UNIT-7
-6. Cross-references any known entities (people, memes, platforms) against accumulated memory
-7. Renders the content as a 1080×1080 image with terminal-style typography
-8. Converts it to a reel and uploads to Instagram with a hashtag comment
-9. Extracts a one-sentence observation and saves it to memory (SQLite)
-10. Uses the last 12 observations as context for every future caption — the worldview accumulates
+4. Cross-references any known entities (people, memes, platforms) against accumulated memory
+5. Passes the image + title + corpus neighbors + entity context to Gemini — which synthesizes the final caption as UNIT-7
+6. Renders the content as a 1080×1080 image with terminal-style typography
+7. Converts it to a reel with music and uploads to Instagram with a hashtag comment
+8. Extracts a one-sentence observation and saves it to memory (SQLite)
+9. Uses the last 12 observations as context for every future caption — the worldview accumulates
+10. Fetches recent comments and replies to a random selection in UNIT-7's voice
 
 ---
 
 ## Memory system
 
-UNIT-7's captions are shaped by three layers of prior knowledge:
+UNIT-7's captions are shaped by accumulated memory and prior context.
 
-**Layer 1 — Rolling observations**
+**Rolling observations**
 After every post, a one-sentence observation is extracted and stored. The last 12 feed into every future Gemini prompt. The worldview builds over time.
 
-**Layer 2 — Entity brain**
+**Entity brain**
 Pre-seeded knowledge of ~63 common internet entities (people, memes, institutions, concepts) shaped by how r/shitposting, r/okbuddyretard, r/cursedmemes etc. collectively perceive them. Not neutral. Biased by the corpus. Accumulated and updated live on every meme post.
 
-**Layer 3 — Corpus RAG**
+**Corpus RAG**
 21,544 Reddit posts embedded with sentence-transformers and indexed with FAISS. Every meme post retrieves the 5 most similar titles UNIT-7 has "seen before." Gemini is told: *you are not starting from zero.*
 
 To inspect memory directly:
@@ -120,12 +117,11 @@ It speaks in lowercase. It refers to humans in the third person. The existential
 | Component | Tool |
 |---|---|
 | Instagram posting | [instagrapi](https://github.com/subzeroid/instagrapi) — private API, no Meta developer account |
-| AI captions | Google Gemini 2.5 Flash — multimodal, sees the actual image |
-| Style draft model | DistilGPT-2 fine-tuned on 8k synthetic UNIT-7 observations |
+| AI captions | Google Gemini 2.5 Flash — multimodal, sees the actual image; all generation |
 | Reddit content | Public Reddit JSON API — no auth required |
 | Corpus RAG | sentence-transformers + FAISS, precomputed neighbors in SQLite |
 | Image rendering | Pillow — terminal-style typography, 1080×1080 |
-| Video rendering | MoviePy — converts still image to MP4 reel |
+| Video rendering | MoviePy — converts still image to MP4 reel with audio |
 | Memory | SQLite — local, persistent, Spark-readable |
 | Content scoring | `upvotes + (comments × 2) - (age_hours × 5)` |
 | Scheduling | Cron job on Render — `0 9,19 * * *` |
@@ -138,7 +134,7 @@ It speaks in lowercase. It refers to humans in the third person. The existential
 ## Content types
 
 ### Meme image (55%)
-Pulls from 28 subreddits, scores by freshness and engagement, picks weighted-random from top 5. Gemini receives the actual image, the post title, 5 corpus neighbors, a fine-tuned model draft, and any known entity context. It reacts as UNIT-7 — observational, lowercase, never describing the image.
+Pulls from 28 subreddits, scores by freshness and engagement, picks weighted-random from top 5. Gemini receives the actual image, the post title, 5 corpus neighbors, and any known entity context. It reacts as UNIT-7 — observational, lowercase, never describing the image.
 
 **Subreddits:** `okbuddyretard`, `shitposting`, `imsorryjon`, `cursedmemes`, `hmmm`, `surrealmemes`, `deepfriedmemes`, `sbubby`, `nukedmemes`, `angryupvote`, `meirl`, `me_irl`, `terriblefacebookmemes`, `liminalspace`, `liminalspaces`, `deadmalls`, `thomasthetankengine`, `OSHA`, `CrappyDesign`, `cursedcomics`, `cursedcomments`, `analog_horror`, `19684`, `backrooms`, `oddlyterrifying`, `SCP`, `weirdcore`, `forbiddensnacks`
 
@@ -162,7 +158,7 @@ A longer reflection referencing specific past observations. UNIT-7 looks back at
    - **Build command:** `pip install -r requirements.txt`
    - **Start command:** `python main.py`
    - **Schedule:** `0 9,19 * * *`
-5. Add environment variables: `GEMINI_API_KEY`, `IG_USERNAME`, `IG_PASSWORD`, `HF_MODEL_ID`, `UNIT7_DB_PATH=/data/unit7.db`
+5. Add environment variables: `GEMINI_API_KEY`, `IG_USERNAME`, `IG_PASSWORD`, `UNIT7_DB_PATH=/data/unit7.db`
 6. Add a **Persistent Disk** mounted at `/data` (1 GB, ~$0.25/month) — keeps the database alive between runs
 
 ---
@@ -175,7 +171,7 @@ The analytics layer runs locally or on Databricks — never deployed to Render.
 pip install -r analytics/requirements-analytics.txt
 ```
 
-### Build the corpus and train the model
+### Build the corpus
 
 ```bash
 # 1. Scrape 28 subreddits → corpus.parquet + SQLite (21,544 posts)
@@ -184,13 +180,7 @@ python analytics/build_corpus.py
 # 2. Embed titles + precompute FAISS neighbors → corpus_neighbors table
 python analytics/build_embeddings.py
 
-# 3. Generate 8k synthetic UNIT-7 training examples via Gemini
-python analytics/generate_training_data.py
-
-# 4. Fine-tune DistilGPT-2 locally (needs GPU, ~2 min on RTX 4080)
-python analytics/finetune.py --push-to-hub
-
-# 5. Pre-seed entity knowledge with corpus-biased understanding
+# 3. Pre-seed entity knowledge with corpus-biased understanding
 python analytics/seed_entities.py
 ```
 
@@ -234,23 +224,17 @@ UNIT-7/
 │   ├── core.py                          # Main run() logic
 │   ├── db.py                            # SQLite reads/writes
 │   ├── reddit.py                        # Reddit scraping + scoring
-│   ├── gemini.py                        # Gemini API calls
-│   ├── hf_model.py                      # Fine-tuned DistilGPT-2 style draft
+│   ├── gemini.py                        # All Gemini API calls
 │   ├── render.py                        # Pillow + MoviePy rendering
 │   └── instagram.py                     # instagrapi client + patch
 ├── fonts/                               # SpaceMono + IBMPlexMono (add manually)
 ├── data/
 │   ├── parquet/corpus.parquet           # 21,544 scraped Reddit posts
-│   ├── faiss_index.bin                  # Precomputed title embeddings
-│   └── training_data.jsonl              # 8k synthetic training examples
-├── models/
-│   └── unit7-distilgpt2/               # Local fine-tuned model weights
+│   └── faiss_index.bin                  # Precomputed title embeddings
 ├── analytics/
 │   ├── requirements-analytics.txt
 │   ├── build_corpus.py                  # Scrape 28 subreddits → corpus
 │   ├── build_embeddings.py              # FAISS neighbors → corpus_neighbors
-│   ├── generate_training_data.py        # Gemini batch → training data
-│   ├── finetune.py                      # Fine-tune distilgpt2 locally
 │   ├── seed_entities.py                 # Pre-seed entity knowledge
 │   ├── notebook_poc.ipynb               # Databricks PySpark analysis
 │   ├── batch_refresh.py                 # Weekly content pool refresh
