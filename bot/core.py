@@ -1,7 +1,7 @@
 import random
 import time
 
-from bot import db, gemini, hf_model, instagram, reddit, render
+from bot import db, gemini, instagram, reddit, render
 
 
 CONTENT_WEIGHTS = [80, 12, 8]  # cursed_image, thought_card, system_log
@@ -122,17 +122,11 @@ def run():
             known_names.add(name)
 
         corpus_ctx = db.get_corpus_neighbors(post['id'], subreddit)
-        style_seed = ''
-        if corpus_ctx:
-            style_seed = hf_model.generate_style_seed(post['title'], subreddit, corpus_ctx)
-            if style_seed:
-                print(f'  style seed: {style_seed[:80]}...')
 
         caption = gemini.generate_caption_for_image(
             post['title'], image_path, personality, subreddit,
             entity_context=known_entities or None,
             corpus_context=corpus_ctx,
-            style_seed=style_seed or None
         )
         post_id = post['id']
         post_title = post['title']
