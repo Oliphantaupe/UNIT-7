@@ -162,6 +162,18 @@ def post_reel(cl, video_path, caption, content_type='cursed_image', thumbnail_pa
     return cl.clip_upload(Path(video_path), caption, **kwargs)
 
 
+def fetch_comments(cl, media_id, amount=20):
+    try:
+        return cl.media_comments(media_id, amount=amount)
+    except Exception as e:
+        print(f"  could not fetch comments for {media_id}: {e}")
+        return []
+
+
+def reply_to_comment(cl, media_id, comment_id, reply_text):
+    cl.media_comment(media_id, reply_text, replied_to_comment_id=comment_id)
+
+
 def post_hashtag_comment(cl, media_id, content_type):
     options = HASHTAG_SETS.get(content_type, HASHTAG_SETS['cursed_image'])
     cl.media_comment(media_id, random.choice(options))

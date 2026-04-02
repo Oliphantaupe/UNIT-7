@@ -22,6 +22,7 @@ def init_db():
                 caption TEXT,
                 subreddit TEXT,
                 reddit_score INTEGER,
+                media_id TEXT,
                 timestamp TEXT NOT NULL
             );
 
@@ -78,6 +79,22 @@ def init_db():
                 post_count INTEGER NOT NULL,
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS replied_comments (
+                comment_id TEXT PRIMARY KEY,
+                post_id TEXT NOT NULL,
+                username TEXT,
+                comment_text TEXT,
+                reply_text TEXT,
+                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS user_profiles (
+                username TEXT PRIMARY KEY,
+                interaction_count INTEGER DEFAULT 1,
+                last_reply DATETIME,
+                notes TEXT
+            );
         """)
 
 
@@ -87,12 +104,12 @@ def get_seen_ids():
     return {r['post_id'] for r in rows}
 
 
-def log_post(post_id, post_type, caption, subreddit=None, reddit_score=None):
+def log_post(post_id, post_type, caption, subreddit=None, reddit_score=None, media_id=None):
     with get_conn() as conn:
         conn.execute(
-            "INSERT OR IGNORE INTO posts (id, type, caption, subreddit, reddit_score, timestamp) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (post_id, post_type, caption, subreddit, reddit_score, datetime.utcnow().isoformat())
+            "INSERT OR IGNORE INTO posts (id, type, caption, subreddit, reddit_score, media_id, timestamp) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (post_id, post_type, caption, subreddit, reddit_score, media_id, datetime.utcnow().isoformat())
         )
         conn.execute(
             "INSERT OR IGNORE INTO seen_ids (post_id, timestamp) VALUES (?, ?)",
@@ -232,6 +249,59 @@ def log_entity_encounter(entity_id, post_id, context):
             "INSERT INTO entity_encounters (entity_id, post_id, context, timestamp) VALUES (?, ?, ?, ?)",
             (entity_id, post_id, context, datetime.utcnow().isoformat())
         )
+
+
+def get_recent_posts(limit=10):
+    """Return recent posts that have a media_id (i.e. were posted to Instagram)."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT id as post_id, media_id, caption FROM posts "
+            "WHERE media_id IS NOT NULL ORDER BY timestamp DESC LIMIT ?",
+            (limit,)
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_replied_comment_ids():
+    """Return set of comment_ids already replied to."""
+    with get_conn() as conn:
+        rows = conn.execute("SELECT comment_id FROM replied_comments").fetchall()
+    return {r['comment_id'] for r in rows}
+
+
+def log_comment_reply(comment_id, post_id, username, comment_text, reply_text):
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO replied_comments "
+            "(comment_id, post_id, username, comment_text, reply_text) VALUES (?, ?, ?, ?, ?)",
+            (comment_id, post_id, username, comment_text, reply_text)
+        )
+
+
+def get_user_profile(username):
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM user_profiles WHERE username = ?", (username,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def upsert_user_profile(username, notes):
+    now = datetime.utcnow().isoformat()
+    with get_conn() as conn:
+        existing = conn.execute(
+            "SELECT interaction_count FROM user_profiles WHERE username = ?", (username,)
+        ).fetchone()
+        if existing:
+            conn.execute(
+                "UPDATE user_profiles SET interaction_count = ?, last_reply = ?, notes = ? WHERE username = ?",
+                (existing['interaction_count'] + 1, now, notes, username)
+            )
+        else:
+            conn.execute(
+                "INSERT INTO user_profiles (username, interaction_count, last_reply, notes) VALUES (?, 1, ?, ?)",
+                (username, now, notes)
+            )
 
 
 def get_corpus_neighbors(post_id, subreddit, limit=5):
