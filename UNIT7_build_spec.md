@@ -401,7 +401,7 @@ Project subject validated. Three deliverables:
 1. **`analytics/build_corpus.py`** — scrapes 28 subreddits via Reddit public JSON API. 21,544 posts collected. Output: `data/parquet/corpus.parquet` + `corpus` SQLite table.
 2. **`analytics/build_embeddings.py`** — embeds all titles with `sentence-transformers/all-MiniLM-L6-v2`, builds FAISS IndexFlatIP, precomputes top-5 neighbors per post. Output: `corpus_neighbors` SQLite table + `data/faiss_index.bin`.
 3. **`analytics/generate_training_data.py`** — stratified sample of 8,000 titles across 28 subreddits. Gemini generates synthetic UNIT-7 observations. Output: `data/training_data.jsonl` (+ train/val splits).
-4. **`analytics/finetune.py`** — LoRA fine-tunes Phi-3.5 Mini Instruct (3.8B params) locally on RTX 4080. 3 epochs, effective batch 32 (batch 4 × grad accum 8). LoRA r=16, alpha=32, targets qkv/o/gate_up/down projections. Merges adapter + uploads to `Oliphantaupe/unit7-phi35-mini`.
+4. **`analytics/finetune.py`** — LoRA fine-tunes Phi-3.5 Mini Instruct (3.8B params) locally on RTX 4080. 3 epochs, effective batch 32 (batch 4 × grad accum 8). LoRA r=16, alpha=32, targets qkv/o/gate_up/down projections. Final loss ~1.49. Merges adapter + uploads to `Oliphantaupe/unit7-phi35-mini`.
 5. **`analytics/seed_entities.py`** — pre-seeds entity table with corpus-biased knowledge of 63 entities. One-time run; live entity brain builds on top.
 
 ### PoC + Dashboard (due April 19) ✓ written
@@ -477,4 +477,4 @@ Extend the bot to source and repost Reddit video posts in addition to images —
 
 ---
 
-*Last updated: April 1 2026. Upgraded style draft model from DistilGPT-2 to Phi-3.5 Mini Instruct (LoRA). Regenerated training data with corrected system prompt (REACTION_ANGLES, ~15% self-reference, human-focused). peft added to analytics requirements.*
+*Last updated: April 2 2026. Phi-3.5 Mini LoRA fine-tune complete. 7,994 training examples, final loss 1.49. Model live at Oliphantaupe/unit7-phi35-mini.*

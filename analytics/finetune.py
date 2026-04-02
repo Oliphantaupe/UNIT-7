@@ -77,7 +77,7 @@ def main():
     print(f'val file:    {args.val}')
     print(f'output dir:  {args.output_dir}')
     print(f'epochs:      {args.epochs}')
-    print(f'batch size:  {args.batch_size} (grad accum {GRAD_ACCUM} → effective {args.batch_size * GRAD_ACCUM})')
+    print(f'batch size:  {args.batch_size} (grad accum {GRAD_ACCUM} -> effective {args.batch_size * GRAD_ACCUM})')
     print(f'lr:          {args.lr}')
     print(f'lora r:      {LORA_CONFIG.r}  alpha: {LORA_CONFIG.lora_alpha}')
     print()
@@ -104,6 +104,7 @@ def main():
     # Apply LoRA
     print('applying LoRA...')
     model = get_peft_model(model, LORA_CONFIG)
+    model.enable_input_require_grads()  # required for gradient checkpointing with PEFT
     model.print_trainable_parameters()
     print()
 
