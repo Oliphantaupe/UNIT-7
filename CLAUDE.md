@@ -24,7 +24,7 @@ Update `UNIT7_build_spec.md` Future Features or Big Data Layer sections to refle
 - **SQLite** for all persistence — replaces Google Sheets entirely
 - **Public Reddit JSON** — no auth, no PRAW
 - **Gemini 2.5 Flash only** — no local model; Render is CPU-only and all AI generation goes through Gemini
-- **Corpus RAG** via precomputed `corpus_neighbors` table — neighbors computed offline with FAISS, queried at runtime with SQL only (no embedding at inference time)
+- **Corpus RAG** — built and FAISS-indexed (21,544 posts) but **not used at caption time**. Kept for school analytics (PySpark/Databricks). Do not re-add to caption pipeline — Gemini knows the subreddits natively.
 - **Entity brain** — `analytics/seed_entities.py` pre-seeds ~63 entities with corpus-biased knowledge; live accumulation builds on top each run
 - Music: bake audio via `track_download_by_url` + moviepy, then `clip_upload` with correct nested `clips_audio_metadata` format (NOT `clip_upload_as_reel_with_music`)
 - Big Data layer (analytics/, dashboard/) is **never deployed to Render** — school project only
