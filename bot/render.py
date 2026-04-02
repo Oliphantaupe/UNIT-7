@@ -61,24 +61,38 @@ def _render_terminal(lines, filename):
     return path
 
 
-def _thought_to_lines(text, font, max_w, draw):
-    """Wrap thought text into "> " prefixed lines that fit max_w."""
-    # Measure how many chars fit per line at this font size
-    # Use 'W' as a wide-character proxy for safe wrapping
+def _sentence_lines(text, font, max_w, draw):
+    """
+    Wrap text sentence by sentence.
+    First wrapped line of each sentence gets '> ', continuation lines get '  '.
+    """
+    import re
     char_w = draw.textlength('W', font=font)
-    chars_per_line = max(10, int((max_w - draw.textlength('> ', font=font)) / char_w))
-    wrapped = textwrap.wrap(text, width=chars_per_line)
-    return ['> ' + line for line in wrapped] if wrapped else ['> ' + text]
+    prefix_chars = max(10, int((max_w - draw.textlength('> ', font=font)) / char_w))
+    cont_chars   = max(10, int((max_w - draw.textlength('  ', font=font)) / char_w))
+
+    sentences = re.split(r'(?<=[.!?])\s+', text.strip())
+    lines = []
+    for sentence in sentences:
+        if not sentence:
+            continue
+        wrapped = textwrap.wrap(sentence, width=prefix_chars)
+        if not wrapped:
+            lines.append('> ' + sentence)
+            continue
+        lines.append('> ' + wrapped[0])
+        for cont in textwrap.wrap(' '.join(wrapped[1:]), width=cont_chars):
+            lines.append('  ' + cont)
+    return lines
 
 
 def make_thought_card(text):
-    # Pre-render pass to measure wrapping — use a mid-size font estimate
     img_tmp = Image.new('RGB', (1080, 1080), color=BG_COLOR)
     draw_tmp = ImageDraw.Draw(img_tmp)
     font_est = _load_font(28)
     max_w = 1080 - 2 * MARGIN_X
 
-    lines = _thought_to_lines(text, font_est, max_w, draw_tmp)
+    lines = _sentence_lines(text, font_est, max_w, draw_tmp)
     return _render_terminal(lines, 'thought_card.jpg')
 
 
@@ -89,9 +103,8 @@ def make_system_log(text):
         line = line.strip()
         if not line:
             continue
-        # Already short by prompt constraint — just prefix and cap
-        lines.append('> ' + line[:50])  # hard cap at 50 chars post-prefix as safety
-    lines = lines[:8]  # max 8 lines
+        lines.append('> ' + line[:55])  # each entry is one line, short by prompt constraint
+    lines = lines[:8]
     return _render_terminal(lines, 'system_log.jpg')
 
 
@@ -99,14 +112,11 @@ THUMBNAIL_LABELS = {
     'thought_card': 'thought.',
     'system_log':   'log.',
     'cursed_image': 'observation.',
-    'milestone':    'milestone.',
 }
 
 
-def make_thumbnail(content_type, milestone_number=None):
+def make_thumbnail(content_type):
     label = THUMBNAIL_LABELS.get(content_type, 'unknown.')
-    if content_type == 'milestone' and milestone_number:
-        label = f'milestone_{milestone_number}.'
 
     img = Image.new('RGB', (1080, 1080), color=BG_COLOR)
     draw = ImageDraw.Draw(img)

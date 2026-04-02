@@ -174,17 +174,6 @@ def generate_system_log(personality):
     )
 
 
-def generate_milestone_caption(personality, post_count):
-    return _call(
-        build_personality_prompt(personality),
-        f"UNIT-7 has now made {post_count} posts. "
-        "write a short reflection on what you have learned and how you have changed. "
-        "reference specific things from your accumulated understanding. "
-        "two to three sentences. lowercase. let it feel like something has actually shifted.",
-        max_tokens=120
-    )
-
-
 def evolve_personality(current_personality, observations, top_entities):
     """
     Synthesize the last N observations + top entities into an updated personality state.
