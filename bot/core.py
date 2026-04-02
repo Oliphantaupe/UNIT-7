@@ -25,21 +25,7 @@ def run():
     print(f"total posts so far: {post_count}")
     print(f"personality version: {personality['version'] if personality else 'initial'}")
 
-    is_milestone = post_count > 0 and (post_count + 1) % 50 == 0
-
-    if is_milestone:
-        print(f"milestone post: {post_count + 1}")
-        text = gemini.generate_milestone_caption(personality, post_count + 1)
-        image_path = render.make_thought_card(text)
-        caption = text
-        post_id = f"milestone_{post_count + 1}_{int(time.time())}"
-        post_title = f"[milestone {post_count + 1}]"
-        content_type = 'milestone'
-        subreddit = None
-        reddit_score = None
-
-    else:
-        content_type = random.choices(
+    content_type = random.choices(
             ['cursed_image', 'thought_card', 'system_log'],
             weights=CONTENT_WEIGHTS
         )[0]
@@ -125,10 +111,10 @@ def run():
             reddit_score = None
 
     print(f"caption: {caption}")
+
     print("posting to instagram...")
 
-    milestone_number = (post_count + 1) if is_milestone else None
-    thumbnail_path = render.make_thumbnail(content_type, milestone_number)
+    thumbnail_path = render.make_thumbnail(content_type)
     video_path = render.make_reel(image_path)
     cl = instagram.get_client()
     media = instagram.post_reel(cl, video_path, caption, content_type, thumbnail_path=thumbnail_path)
