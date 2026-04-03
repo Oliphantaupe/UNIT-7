@@ -1,0 +1,166 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap');
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background-color: #04080f;
+  color: #cbd5e1;
+  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Scrollbar ── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #1a2744 #04080f;
+}
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-track { background: #04080f; }
+*::-webkit-scrollbar-thumb { background-color: #1a2744; border-radius: 3px; }
+*::-webkit-scrollbar-thumb:hover { background-color: #2a3f64; }
+
+/* ── Glows ── */
+.glow-cyan {
+  box-shadow: 0 0 12px rgba(0,212,255,0.2), inset 0 0 12px rgba(0,212,255,0.04);
+}
+.glow-green {
+  box-shadow: 0 0 12px rgba(0,255,136,0.2);
+}
+.glow-text-cyan { text-shadow: 0 0 10px rgba(0,212,255,0.53); }
+.glow-text-green { text-shadow: 0 0 10px rgba(0,255,136,0.53); }
+
+/* ── Cards ── */
+.card-border {
+  border: 1px solid #1a2744;
+  background: linear-gradient(135deg, #0d1526 0%, #070d1a 100%);
+}
+.card-border:hover {
+  border-color: rgba(0,212,255,0.2);
+}
+
+/* ── Scanline ── */
+.scanline {
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,212,255,0.015) 2px,
+    rgba(0,212,255,0.015) 4px
+  );
+  pointer-events: none;
+}
+
+/* ── Badges ── */
+.badge-cursed {
+  background: rgba(0,212,255,0.12);
+  color: #00d4ff;
+  border: 1px solid rgba(0,212,255,0.3);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+.badge-thought {
+  background: rgba(0,255,136,0.12);
+  color: #00ff88;
+  border: 1px solid rgba(0,255,136,0.3);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+.badge-syslog {
+  background: rgba(191,95,255,0.12);
+  color: #bf5fff;
+  border: 1px solid rgba(191,95,255,0.3);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+
+/* ── Cursor blink ── */
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+.cursor-blink::after {
+  content: '_';
+  animation: blink 1s step-end infinite;
+  color: #00d4ff;
+}
+
+/* ── Pulse slow ── */
+@keyframes pulse-slow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+.pulse-slow {
+  animation: pulse-slow 3s cubic-bezier(0.4,0,0.6,1) infinite;
+}
+
+/* ── Nav items ── */
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 150ms;
+  text-decoration: none;
+  margin-bottom: 2px;
+  user-select: none;
+}
+.nav-item:hover {
+  color: #e2e8f0;
+  background: rgba(255,255,255,0.05);
+}
+.nav-item.active {
+  background: rgba(0,212,255,0.1);
+  color: #00d4ff;
+  border-color: rgba(0,212,255,0.25);
+  box-shadow: 0 0 12px rgba(0,212,255,0.2), inset 0 0 12px rgba(0,212,255,0.04);
+}
+
+/* ── Inputs ── */
+input[type="text"] {
+  background-color: #0d1526;
+  border: 1px solid #1a2744;
+  border-radius: 4px;
+  color: #cbd5e1;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  outline: none;
+  transition: border-color 150ms;
+}
+input[type="text"]:focus {
+  border-color: rgba(0,212,255,0.4);
+}
+input[type="text"]::placeholder {
+  color: #334155;
+}
+
+/* ── Plotly toolbar ── */
+.modebar { display: none !important; }
+.js-plotly-plot .plotly .modebar-container { display: none !important; }

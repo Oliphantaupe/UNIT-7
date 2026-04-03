@@ -1,0 +1,93 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #1a2744 #04080f;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #04080f;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #1a2744;
+  border-radius: 3px;
+}
+
+body {
+  background-color: #04080f;
+  color: #cbd5e1;
+  font-family: 'JetBrains Mono', monospace;
+  -webkit-font-smoothing: antialiased;
+}
+
+.glow-cyan {
+  box-shadow: 0 0 12px #00d4ff33, inset 0 0 12px #00d4ff0a;
+}
+
+.glow-green {
+  box-shadow: 0 0 12px #00ff8833;
+}
+
+.glow-text-cyan {
+  text-shadow: 0 0 10px #00d4ff88;
+}
+
+.glow-text-green {
+  text-shadow: 0 0 10px #00ff8888;
+}
+
+.scanline {
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 212, 255, 0.015) 2px,
+    rgba(0, 212, 255, 0.015) 4px
+  );
+}
+
+.card-border {
+  border: 1px solid #1a2744;
+  background: linear-gradient(135deg, #0d1526 0%, #070d1a 100%);
+}
+
+.card-border:hover {
+  border-color: #00d4ff33;
+}
+
+.badge-cursed {
+  background: rgba(0, 212, 255, 0.12);
+  color: #00d4ff;
+  border: 1px solid rgba(0, 212, 255, 0.3);
+}
+
+.badge-thought {
+  background: rgba(0, 255, 136, 0.12);
+  color: #00ff88;
+  border: 1px solid rgba(0, 255, 136, 0.3);
+}
+
+.badge-syslog {
+  background: rgba(191, 95, 255, 0.12);
+  color: #bf5fff;
+  border: 1px solid rgba(191, 95, 255, 0.3);
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+.cursor-blink::after {
+  content: '_';
+  animation: blink 1s step-end infinite;
+  color: #00d4ff;
+}
