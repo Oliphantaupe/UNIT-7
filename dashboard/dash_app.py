@@ -110,7 +110,8 @@ def load_activity_data(days=20):
 
 def load_type_distribution():
     rows = _rows(
-        "SELECT type, COUNT(*) as count FROM posts GROUP BY type ORDER BY count DESC"
+        "SELECT type, COUNT(*) as count FROM posts "
+        "WHERE type != 'milestone' GROUP BY type ORDER BY count DESC"
     )
     color_map = {
         'cursed_image': '#00d4ff',
@@ -618,8 +619,8 @@ def page_overview():
                             'borderRadius': '2px', 'backgroundColor': t['color'],
                             'marginRight': '8px', 'flexShrink': '0',
                         }),
-                        html.Span(t['name'], style={'fontSize': '10px', 'color': S[400], 'flex': '1'}),
-                        html.Span(f"{t['value']}%", style={'fontSize': '10px', 'color': t['color']}),
+                        html.Span(t['name'], style={'fontSize': '10px', 'color': S[400], 'marginRight': '6px'}),
+                        html.Span(f"{t['value']}%", style={'fontSize': '10px', 'color': t['color'], 'marginLeft': 'auto'}),
                     ], style={'display': 'flex', 'alignItems': 'center', 'marginBottom': '8px'})
                     for t in type_distribution
                 ], style={'marginTop': '12px'}),
@@ -676,7 +677,10 @@ def page_posts():
                 dcc.Input(id='posts-search', type='text',
                           placeholder='search captions, subreddits...',
                           debounce=True,
-                          style={'width': '100%', 'padding': '6px 12px 6px 32px'}),
+                          style={'width': '100%', 'padding': '6px 12px 6px 32px',
+                                 'backgroundColor': '#0d1526', 'color': '#cbd5e1',
+                                 'border': '1px solid #1a2744', 'borderRadius': '4px',
+                                 'fontFamily': FONT, 'fontSize': '11px', 'outline': 'none'}),
             ], style={'position': 'relative', 'flex': '1', 'maxWidth': '320px', 'marginLeft': 'auto'}),
         ], style={'display': 'flex', 'alignItems': 'center', 'gap': '12px',
                   'flexWrap': 'wrap', 'marginBottom': '24px'}),
@@ -877,7 +881,10 @@ def page_entities():
                     'transform': 'translateY(-50%)',
                 }),
                 dcc.Input(id='entities-search', type='text', placeholder='search entities...',
-                          debounce=True, style={'width': '176px', 'padding': '4px 10px 4px 30px'}),
+                          debounce=True, style={'width': '176px', 'padding': '4px 10px 4px 30px',
+                                                'backgroundColor': '#0d1526', 'color': '#cbd5e1',
+                                                'border': '1px solid #1a2744', 'borderRadius': '4px',
+                                                'fontFamily': FONT, 'fontSize': '11px', 'outline': 'none'}),
             ], style={'position': 'relative'}),
         ], style={'display': 'flex', 'alignItems': 'center', 'gap': '8px',
                   'flexWrap': 'wrap', 'marginBottom': '16px'}),
@@ -1187,7 +1194,10 @@ def page_user_profiles():
                     'transform': 'translateY(-50%)',
                 }),
                 dcc.Input(id='profiles-search', type='text', placeholder='search users...',
-                          debounce=True, style={'width': '176px', 'padding': '6px 10px 6px 30px'}),
+                          debounce=True, style={'width': '176px', 'padding': '6px 10px 6px 30px',
+                                                'backgroundColor': '#0d1526', 'color': '#cbd5e1',
+                                                'border': '1px solid #1a2744', 'borderRadius': '4px',
+                                                'fontFamily': FONT, 'fontSize': '11px', 'outline': 'none'}),
             ], style={'position': 'relative'}),
         ], style={'display': 'flex', 'justifyContent': 'space-between',
                   'alignItems': 'flex-start', 'marginBottom': '24px'}),
@@ -1377,7 +1387,10 @@ def page_comments():
                     'transform': 'translateY(-50%)',
                 }),
                 dcc.Input(id='comments-search', type='text', placeholder='search comments...',
-                          debounce=True, style={'width': '200px', 'padding': '6px 10px 6px 30px'}),
+                          debounce=True, style={'width': '200px', 'padding': '6px 10px 6px 30px',
+                                                'backgroundColor': '#0d1526', 'color': '#cbd5e1',
+                                                'border': '1px solid #1a2744', 'borderRadius': '4px',
+                                                'fontFamily': FONT, 'fontSize': '11px', 'outline': 'none'}),
             ], style={'position': 'relative'}),
         ], style={'display': 'flex', 'justifyContent': 'space-between',
                   'alignItems': 'flex-start', 'marginBottom': '24px'}),

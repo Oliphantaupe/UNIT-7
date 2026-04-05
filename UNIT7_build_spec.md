@@ -149,11 +149,9 @@ main.py
         ├── db.init_db()                          create tables if not exists
         ├── db.get_seen_ids()                      deduplication set
         ├── db.get_recent_observations(12)         UNIT-7's rolling memory → injected into every prompt
-        ├── db.get_total_post_count()              milestone detection
         │
         ├── pick content type (weighted random)
         │     cursed_image 55% / thought_card 25% / system_log 20%
-        │     milestone every 50 posts
         │
         ├── if cursed_image:
         │     reddit.find_meme(seen_ids)           shuffles all 28 subreddits until one yields a valid post
@@ -242,7 +240,7 @@ Gemini receives both layers and synthesizes the final caption directly — no lo
 ```sql
 posts (
     id TEXT PRIMARY KEY,
-    type TEXT,           -- cursed_image | thought_card | system_log | milestone
+    type TEXT,           -- cursed_image | thought_card | system_log
     caption TEXT,
     subreddit TEXT,      -- only for cursed_image posts
     reddit_score INT,    -- only for cursed_image posts
@@ -401,8 +399,8 @@ Built and indexed but **not used at caption time** — removed from the bot's ho
 ```
 post 1:   "humans document their failures and share them willingly."
 post 12:  "the creatures do not know they are being used this way."
-post 50:  milestone — UNIT-7 reflects on what it has seen
-post 100: milestone — a coherent (if unhinged) philosophy has formed
+post 50:  system_log — UNIT-7 reflects on what it has seen
+post 100: system_log — a coherent (if unhinged) philosophy has formed
 ```
 
 ---
