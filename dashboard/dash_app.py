@@ -157,7 +157,7 @@ def load_stats():
             pass
 
     pers = load_personality()
-    pers_version = pers[-1]['version'] if pers else 1
+    pers_version = pers[-1]['Version'] if pers else 1
     pers_updated = pers[-1]['updated_at'] if pers else None
 
     next_evo      = ((post_count // 14) + 1) * 14
@@ -225,13 +225,13 @@ TYPE_COLORS = {
 }
 
 NAV_ITEMS = [
-    ('overview',      'OVERVIEW',      'dashboard'),
-    ('posts',         'POSTS',         'file-text'),
-    ('observations',  'OBSERVATIONS',  'eye'),
-    ('entities',      'ENTITY BRAIN',  'brain'),
-    ('personality',   'PERSONALITY',   'cpu'),
-    ('user_profiles', 'USER PROFILES', 'user'),
-    ('reply_log',     'REPLIES',       'message-square'),
+    ('overview',      'Overview',      'dashboard'),
+    ('posts',         'Posts',         'file-text'),
+    ('observations',  'Observations',  'eye'),
+    ('entities',      'Entity Brain',  'brain'),
+    ('personality',   'Personality',   'cpu'),
+    ('user_profiles', 'User Profiles', 'user'),
+    ('reply_log',     'Replies',       'message-square'),
 ]
 
 
@@ -358,18 +358,18 @@ def build_sidebar(active_page, stats=None):
     return html.Aside([
         html.Div([
             html.Div([
-                html.Div(icon_zap(C['cyan'], size=14), className='glow-cyan', style={
-                    'width': '28px', 'height': '28px', 'borderRadius': '4px',
-                    'border': f'1px solid rgba(0,212,255,0.4)',
+                html.Div(icon_zap(C['cyan'], size=13), style={
+                    'width': '28px', 'height': '28px', 'borderRadius': '6px',
+                    'backgroundColor': C['cyan'] + '18',
                     'display': 'flex', 'alignItems': 'center', 'justifyContent': 'center',
                 }),
                 html.Div([
-                    html.P('UNIT-7', style={
+                    html.P('unit-7', style={
                         'fontSize': '14px', 'fontWeight': '600', 'color': S['white'],
-                        'letterSpacing': '0.1em', 'lineHeight': '1', 'margin': '0',
+                        'lineHeight': '1', 'margin': '0',
                     }),
-                    html.P('CONTROL PANEL', style={
-                        'fontSize': '9px', 'color': S[500], 'letterSpacing': '0.2em',
+                    html.P('control panel', style={
+                        'fontSize': '10px', 'color': S[500],
                         'marginTop': '2px', 'margin': '2px 0 0 0',
                     }),
                 ]),
@@ -385,10 +385,8 @@ def build_sidebar(active_page, stats=None):
         }),
 
         html.Div([
-            html.P([
-                f'v{pers_version} // personality', html.Br(),
-                html.Span(f'last evolved {evolved_label}', style={'color': S[500]}),
-            ], style={'fontSize': '10px', 'color': S[600], 'lineHeight': '1.6'}),
+            html.P(f'Personality v{pers_version}', style={'fontSize': '11px', 'color': S[500], 'margin': '0'}),
+            html.P(f'Evolved {evolved_label}', style={'fontSize': '11px', 'color': S[600], 'marginTop': '2px'}),
         ], style={
             'padding': '16px', 'borderTop': f'1px solid {BORDER}',
         }),
@@ -409,24 +407,19 @@ def build_topbar(stats=None):
 
     return html.Header([
         html.Div([
-            html.Span('SYSTEM STATUS', style={'fontSize': '12px', 'color': S[500]}),
-            html.Span([
-                html.Span(className='pulse-slow', style={
-                    'display': 'inline-block', 'width': '8px', 'height': '8px',
-                    'borderRadius': '50%', 'backgroundColor': C['green'],
-                    'marginRight': '6px',
-                }),
-                html.Span('OPERATIONAL', className='glow-text-green',
-                          style={'fontSize': '12px', 'color': C['green']}),
-            ], style={'display': 'inline-flex', 'alignItems': 'center'}),
-        ], style={'display': 'flex', 'alignItems': 'center', 'gap': '12px'}),
+            html.Span(className='pulse-slow', style={
+                'display': 'inline-block', 'width': '7px', 'height': '7px',
+                'borderRadius': '50%', 'backgroundColor': C['green'], 'marginRight': '8px',
+            }),
+            html.Span('Operational', style={'fontSize': '12px', 'color': S[400]}),
+        ], style={'display': 'flex', 'alignItems': 'center'}),
 
         html.Div([
-            html.Span(['UPTIME: ', html.Span(uptime, style={'color': S[300]})],
-                      style={'fontSize': '12px', 'color': S[500]}),
-            html.Span(['POSTS: ', html.Span(str(post_count), style={'color': S[300]})],
-                      style={'fontSize': '12px', 'color': S[500]}),
-        ], style={'display': 'flex', 'alignItems': 'center', 'gap': '24px'}),
+            html.Span([html.Span('Uptime ', style={'color': S[600]}), uptime],
+                      style={'fontSize': '12px', 'color': S[400]}),
+            html.Span([html.Span('Posts ', style={'color': S[600]}), str(post_count)],
+                      style={'fontSize': '12px', 'color': S[400]}),
+        ], style={'display': 'flex', 'alignItems': 'center', 'gap': '20px'}),
     ], style={
         'height': '48px', 'display': 'flex', 'alignItems': 'center',
         'justifyContent': 'space-between', 'padding': '0 24px',
@@ -439,18 +432,17 @@ def build_topbar(stats=None):
 def page_header(title, subtitle, blink=False):
     return html.Div([
         html.H1(title, className='cursor-blink' if blink else '', style={
-            'fontSize': '18px', 'fontWeight': '700', 'color': S['white'],
-            'letterSpacing': '0.05em', 'margin': '0',
+            'fontSize': '20px', 'fontWeight': '600', 'color': S['white'], 'margin': '0',
         }),
-        html.P(subtitle, style={'fontSize': '12px', 'color': S[500], 'marginTop': '4px'}),
-    ], style={'marginBottom': '24px'})
+        html.P(subtitle, style={'fontSize': '13px', 'color': S[500], 'marginTop': '4px'}),
+    ], style={'marginBottom': '28px'})
 
 def card(children, style=None, border_color=None, hover=True, extra_class=''):
     cls = 'card-border' + (' ' + extra_class if extra_class else '')
     base = {'borderRadius': '8px', 'padding': '20px'}
     if border_color:
         base['border'] = f'1px solid {border_color}'
-        base['background'] = f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)'
+        base['backgroundColor'] = V[700]
     if style:
         base.update(style)
     return html.Div(children, className=cls, style=base)
@@ -477,21 +469,21 @@ def stat_card(icon_el, label, value, sub=None, color=C['cyan'], trend=None):
         ], style={'display': 'flex', 'justifyContent': 'space-between',
                   'alignItems': 'flex-start', 'marginBottom': '12px'}),
         html.P(str(value), style={
-            'fontSize': '24px', 'fontWeight': '700', 'color': color,
+            'fontSize': '22px', 'fontWeight': '600', 'color': S['white'],
             'margin': '0 0 4px 0', 'lineHeight': '1',
         }),
-        html.P(label, style={'fontSize': '10px', 'color': S[500], 'margin': '0'}),
-        html.P(sub, style={'fontSize': '9px', 'color': S[700], 'marginTop': '2px'}) if sub else html.Span(),
+        html.P(label, style={'fontSize': '11px', 'color': S[500], 'margin': '0', 'fontWeight': '500'}),
+        html.P(sub, style={'fontSize': '11px', 'color': S[600], 'marginTop': '3px'}) if sub else html.Span(),
     ], className='card-border', style={
-        'borderRadius': '8px', 'padding': '16px',
-        'border': f'1px solid {color}33',
-        'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)',
+        'borderRadius': '10px', 'padding': '18px',
+        'border': f'1px solid {BORDER}',
+        'backgroundColor': V[700],
     })
 
 def filter_button(label, key, active_key, color=C['cyan']):
     is_active = key == active_key
     return html.Button(label, id={'type': 'post-filter-btn', 'index': key}, n_clicks=0, style={
-        'fontFamily': FONT, 'fontSize': '10px', 'letterSpacing': '0.08em',
+        'fontFamily': FONT, 'fontSize': '10px',
         'padding': '6px 12px', 'borderRadius': '4px', 'cursor': 'pointer',
         'border': f'1px solid {color + "4d" if is_active else BORDER}',
         'backgroundColor': color + '1a' if is_active else 'transparent',
@@ -562,29 +554,29 @@ def page_overview():
     stats            = load_stats()
 
     return html.Div([
-        page_header('SYSTEM OVERVIEW', 'real-time monitoring // unit-7 autonomous posting system', blink=True),
+        page_header('System Overview', 'real-time monitoring // unit-7 autonomous posting system', blink=True),
 
         html.Div([
-            stat_card(icon_file_text(C['cyan'],   16), 'TOTAL POSTS',      stats['post_count'],
+            stat_card(icon_file_text(C['cyan'],   16), 'Total posts',      stats['post_count'],
                       sub=f'uptime {stats["uptime"]}', color=C['cyan']),
-            stat_card(icon_eye(C['green'],        16), 'OBSERVATIONS',     stats['obs_count'],
+            stat_card(icon_eye(C['green'],        16), 'Observations',     stats['obs_count'],
                       sub='last 12 injected into prompts', color=C['green']),
-            stat_card(icon_brain(C['purple'],     16), 'ENTITIES KNOWN',   stats['entity_count'],
+            stat_card(icon_brain(C['purple'],     16), 'Entities known',   stats['entity_count'],
                       sub='seeded + discovered in the wild', color=C['purple']),
-            stat_card(icon_user(C['orange'],      16), 'USER PROFILES',    stats['profile_count'],
+            stat_card(icon_user(C['orange'],      16), 'User profiles',    stats['profile_count'],
                       sub='active commenters tracked', color=C['orange']),
         ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(4, 1fr)', 'gap': '16px', 'marginBottom': '16px'}),
 
         html.Div([
-            stat_card(icon_message(C['cyan'],     16), 'REPLIES SENT',     stats['reply_count'],
+            stat_card(icon_message(C['cyan'],     16), 'Replies sent',     stats['reply_count'],
                       sub='unique comments replied', color=C['cyan']),
-            stat_card(icon_trending(C['green'],   16), 'AVG REDDIT SCORE',
+            stat_card(icon_trending(C['green'],   16), 'Avg Reddit score',
                       f'{stats["avg_score"]:,}' if stats['avg_score'] else '—',
                       sub=f'top pick: {stats["max_score"]:,} pts' if stats['max_score'] else 'no data',
                       color=C['green']),
-            stat_card(icon_cpu(C['purple'],       16), 'PERSONALITY VER.', f'v{stats["pers_version"]}',
+            stat_card(icon_cpu(C['purple'],       16), 'Personality', f'v{stats["pers_version"]}',
                       sub='evolves every 14 posts', color=C['purple']),
-            stat_card(icon_activity(C['orange'],  16), 'CORPUS SIZE',      '21,544',
+            stat_card(icon_activity(C['orange'],  16), 'Corpus size',      '21,544',
                       sub='posts across 28 subreddits', color=C['orange']),
         ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(4, 1fr)', 'gap': '16px', 'marginBottom': '16px'}),
 
@@ -592,7 +584,7 @@ def page_overview():
             card([
                 html.Div([
                     html.Div([
-                        html.P('POST ACTIVITY', style={'fontSize': '12px', 'color': S['white'], 'letterSpacing': '0.05em', 'margin': '0'}),
+                        html.P('Post activity', style={'fontSize': '12px', 'color': S['white'], 'margin': '0'}),
                         html.P(f'last {len(activity_data)} days', style={'fontSize': '10px', 'color': S[500], 'marginTop': '2px'}),
                     ]),
                     html.Div([
@@ -609,7 +601,7 @@ def page_overview():
             ], style={'gridColumn': 'span 2', 'padding': '20px'}),
 
             card([
-                html.P('CONTENT TYPES', style={'fontSize': '12px', 'color': S['white'], 'letterSpacing': '0.05em', 'margin': '0 0 2px 0'}),
+                html.P('Content types', style={'fontSize': '12px', 'color': S['white'], 'margin': '0 0 2px 0'}),
                 html.P('distribution by post type', style={'fontSize': '10px', 'color': S[500], 'marginBottom': '12px'}),
                 dcc.Graph(figure=make_pie_chart(type_distribution), config={'displayModeBar': False},
                           style={'height': '140px'}),
@@ -630,15 +622,13 @@ def page_overview():
 
         html.Div([
             card([
-                html.P('TOP SUBREDDITS', style={'fontSize': '12px', 'color': S['white'],
-                       'letterSpacing': '0.05em', 'marginBottom': '16px'}),
+                html.P('Top subreddits', style={'fontSize': '12px', 'color': S['white'], 'marginBottom': '16px'}),
                 dcc.Graph(figure=make_subreddits_chart(top_subreddits), config={'displayModeBar': False},
                           style={'height': '200px'}),
             ], style={'padding': '20px'}),
 
             card([
-                html.P('RECENT POSTS', style={'fontSize': '12px', 'color': S['white'],
-                       'letterSpacing': '0.05em', 'marginBottom': '16px'}),
+                html.P('Recent posts', style={'fontSize': '12px', 'color': S['white'], 'marginBottom': '16px'}),
                 html.Div([
                     html.Div([
                         type_badge(p['type']),
@@ -666,7 +656,7 @@ def page_overview():
 def page_posts():
     posts = load_posts()
     return html.Div([
-        page_header('POSTS', f'{len(posts)} total posts // instagram feed log'),
+        page_header('Posts', f'{len(posts)} total posts // instagram feed log'),
 
         html.Div([
             html.Div(id='posts-buttons-row', children=_render_post_filter_buttons('ALL')),
@@ -691,10 +681,10 @@ def page_posts():
     ])
 
 def _render_post_filter_buttons(active):
-    items = [('ALL', 'ALL'), ('cursed_image', 'CURSED IMAGE'), ('thought_card', 'THOUGHT CARD'), ('system_log', 'SYSTEM LOG')]
+    items = [('ALL', 'All'), ('cursed_image', 'Cursed image'), ('thought_card', 'Thought card'), ('system_log', 'System log')]
     return html.Div([
         html.Button(label, id={'type': 'post-filter-btn', 'index': key}, n_clicks=0, style={
-            'fontFamily': FONT, 'fontSize': '10px', 'letterSpacing': '0.08em',
+            'fontFamily': FONT, 'fontSize': '10px',
             'padding': '6px 12px', 'borderRadius': '4px', 'cursor': 'pointer',
             'border': f'1px solid {C["cyan"] + "4d" if key == active else BORDER}',
             'backgroundColor': C['cyan'] + '1a' if key == active else 'transparent',
@@ -753,7 +743,7 @@ def _render_posts_grid(filter_type, search):
             ]),
         ], className='card-border', style={
             'borderRadius': '8px', 'padding': '16px',
-            'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)',
+            'backgroundColor': V[700],
         })
         for p in filtered
     ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(auto-fill, minmax(280px, 1fr))', 'gap': '16px'})
@@ -788,7 +778,7 @@ def page_observations():
             html.Div([
                 html.Div([
                     html.Div([
-                        html.Span('ACTIVE', className='badge-cursed', style={'marginRight': '8px'}) if is_active else html.Span(),
+                        html.Span('active', className='badge-cursed', style={'marginRight': '8px'}) if is_active else html.Span(),
                         html.Span(f'OBS #{str(obs["id"]).zfill(3)}', style={'fontSize': '10px', 'color': S[500]}),
                     ], style={'display': 'flex', 'alignItems': 'center'}),
                     html.Span(fmt_dt(obs['timestamp']), style={'fontSize': '10px', 'color': S[700]}),
@@ -800,7 +790,7 @@ def page_observations():
                 }),
 
                 html.Div([
-                    html.P('SOURCE POST', style={'fontSize': '9px', 'color': S[700], 'marginBottom': '4px'}),
+                    html.P('Source post', style={'fontSize': '9px', 'color': S[700], 'marginBottom': '4px'}),
                     html.Div([
                         type_badge(post['type']),
                         html.Span(obs.get('post_title') or post['id'],
@@ -810,12 +800,12 @@ def page_observations():
             ], className='card-border', style={
                 'borderRadius': '8px', 'padding': '16px',
                 'border': f'1px solid {C["cyan"] + "26" if is_active else BORDER}',
-                'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)',
+                'backgroundColor': V[700],
             }),
         ], style={'position': 'relative', 'marginBottom': '16px'}))
 
     return html.Div([
-        page_header('OBSERVATIONS', f'{len(observations)} logged // last 12 injected into every caption prompt'),
+        page_header('Observations', f'{len(observations)} logged // last 12 injected into every caption prompt'),
 
         html.Div([
             html.Div(className='pulse-slow', style={
@@ -853,7 +843,7 @@ def page_entities():
     total_encounters = sum(e['encounter_count'] for e in entities)
 
     return html.Div([
-        page_header('ENTITY BRAIN', f'{len(entities)} entities known // accumulated understanding over {total_encounters} encounters'),
+        page_header('Entity Brain', f'{len(entities)} entities known // accumulated understanding over {total_encounters} encounters'),
 
         html.Div([
             html.Div([
@@ -865,7 +855,7 @@ def page_entities():
             ], className='card-border', style={
                 'borderRadius': '8px', 'padding': '12px',
                 'border': f'1px solid {col}33',
-                'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)',
+                'backgroundColor': V[700],
             })
             for t, col in TYPE_COLORS.items()
         ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(5, 1fr)', 'gap': '8px', 'marginBottom': '20px'}),
@@ -989,8 +979,8 @@ def _render_entities(filter_type, sort_by, sort_desc, search):
             ], style={'display': 'flex', 'gap': '16px', 'alignItems': 'flex-start'}),
 
             html.Div([
-                html.P('UNIT-7 UNDERSTANDING:', style={
-                    'fontSize': '9px', 'color': S[500], 'margin': '0 0 4px 0', 'letterSpacing': '0.05em',
+                html.P('unit-7 understanding', style={
+                    'fontSize': '9px', 'color': S[500], 'margin': '0 0 4px 0',
                 }),
                 html.P(f'"{e["unit7_understanding"]}"', style={
                     'fontSize': '12px', 'color': S[300], 'lineHeight': '1.6',
@@ -1001,7 +991,7 @@ def _render_entities(filter_type, sort_by, sort_desc, search):
         ], className='card-border', style={
             'borderRadius': '8px', 'padding': '16px', 'marginBottom': '8px',
             'border': f'1px solid {col}33',
-            'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)',
+            'backgroundColor': V[700],
         }))
     return html.Div(items)
 
@@ -1011,7 +1001,7 @@ def page_personality():
     all_pers = load_personality()
     if not all_pers:
         return html.Div([
-            page_header('PERSONALITY ENGINE', 'no personality data yet'),
+            page_header('Personality', 'no personality data yet'),
             html.P('unit-7 has not evolved yet. run the bot first.',
                    style={'fontSize': '12px', 'color': S[500]}),
         ])
@@ -1024,7 +1014,7 @@ def page_personality():
     evo_pct    = ((post_count % 14) / 14) * 100
 
     return html.Div([
-        page_header('PERSONALITY ENGINE', f'evolves every 14 posts // current version: v{current["version"]}'),
+        page_header('Personality', f'evolves every 14 posts // current version: v{current["version"]}'),
 
         html.Div([
             html.Div(className='scanline', style={
@@ -1039,9 +1029,8 @@ def page_personality():
                             'display': 'flex', 'alignItems': 'center', 'justifyContent': 'center',
                         }),
                         html.Div([
-                            html.P('ACTIVE PERSONALITY STATE', style={
-                                'fontSize': '12px', 'fontWeight': '600', 'color': C['cyan'],
-                                'letterSpacing': '0.05em', 'margin': '0',
+                            html.P('Active personality state', style={
+                                'fontSize': '12px', 'fontWeight': '600', 'color': C['cyan'], 'margin': '0',
                             }),
                             html.P(f'version {current["version"]} // {current["post_count"]} posts at evolution time',
                                    style={'fontSize': '10px', 'color': S[500]}),
@@ -1055,7 +1044,7 @@ def page_personality():
                                 'borderRadius': '50%', 'backgroundColor': C['green'],
                                 'marginRight': '6px',
                             }),
-                            'ACTIVE',
+                            'active',
                         ], style={
                             'display': 'inline-flex', 'alignItems': 'center',
                             'fontSize': '10px', 'color': C['green'],
@@ -1084,7 +1073,7 @@ def page_personality():
                             'fontSize': '20px', 'fontWeight': '700', 'color': C['cyan'],
                             'textAlign': 'center', 'margin': '0',
                         }),
-                        html.P('version', style={'fontSize': '9px', 'color': S[500], 'textAlign': 'center'}),
+                        html.P('Version', style={'fontSize': '9px', 'color': S[500], 'textAlign': 'center'}),
                     ], style={'backgroundColor': V[900] + 'cc', 'border': f'1px solid {BORDER}',
                               'borderRadius': '6px', 'padding': '12px'}),
                     html.Div([
@@ -1092,7 +1081,7 @@ def page_personality():
                             'fontSize': '20px', 'fontWeight': '700', 'color': C['green'],
                             'textAlign': 'center', 'margin': '0',
                         }),
-                        html.P('posts at evolution', style={'fontSize': '9px', 'color': S[500], 'textAlign': 'center'}),
+                        html.P('Posts at evolution', style={'fontSize': '9px', 'color': S[500], 'textAlign': 'center'}),
                     ], style={'backgroundColor': V[900] + 'cc', 'border': f'1px solid {BORDER}',
                               'borderRadius': '6px', 'padding': '12px'}),
                     html.Div([
@@ -1100,7 +1089,7 @@ def page_personality():
                             'fontSize': '20px', 'fontWeight': '700', 'color': C['purple'],
                             'textAlign': 'center', 'margin': '0',
                         }),
-                        html.P('posts per cycle', style={'fontSize': '9px', 'color': S[500], 'textAlign': 'center'}),
+                        html.P('Posts per cycle', style={'fontSize': '9px', 'color': S[500], 'textAlign': 'center'}),
                     ], style={'backgroundColor': V[900] + 'cc', 'border': f'1px solid {BORDER}',
                               'borderRadius': '6px', 'padding': '12px'}),
                 ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(3, 1fr)', 'gap': '12px'}),
@@ -1108,7 +1097,7 @@ def page_personality():
         ], className='card-border glow-cyan', style={
             'borderRadius': '8px', 'padding': '24px', 'marginBottom': '16px',
             'border': f'1px solid {C["cyan"]}4d', 'position': 'relative', 'overflow': 'hidden',
-            'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)',
+            'backgroundColor': V[700],
         }),
 
         html.Div([
@@ -1116,7 +1105,7 @@ def page_personality():
                 html.Div([
                     icon_trending(C['purple'], 14),
                     html.Div([
-                        html.P('next evolution', style={'fontSize': '12px', 'color': S[300], 'margin': '0'}),
+                        html.P('Next evolution', style={'fontSize': '12px', 'color': S[300], 'margin': '0'}),
                         html.P(f'triggers at {next_evo} posts // {next_evo - post_count} remaining',
                                style={'fontSize': '10px', 'color': S[500]}),
                     ], style={'marginLeft': '12px'}),
@@ -1135,11 +1124,10 @@ def page_personality():
             ], style={'display': 'flex', 'justifyContent': 'space-between', 'alignItems': 'center'}),
         ], className='card-border', style={
             'borderRadius': '8px', 'padding': '16px', 'marginBottom': '24px',
-            'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)',
+            'backgroundColor': V[700],
         }),
 
-        html.P('EVOLUTION HISTORY', style={'fontSize': '12px', 'color': S['white'],
-               'letterSpacing': '0.05em', 'marginBottom': '16px'}),
+        html.P('Evolution history', style={'fontSize': '12px', 'color': S['white'], 'marginBottom': '16px'}),
 
         html.Div([
             html.Div(style={
@@ -1176,7 +1164,7 @@ def page_personality():
                     }),
                 ], className='card-border', style={
                     'position': 'relative', 'borderRadius': '8px', 'padding': '16px', 'marginBottom': '12px',
-                    'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)',
+                    'backgroundColor': V[700],
                 })
                 for p in previous
             ], style={'paddingLeft': '32px'}),
@@ -1191,8 +1179,8 @@ def page_user_profiles():
     return html.Div([
         html.Div([
             html.Div([
-                html.H1('USER PROFILES', style={'fontSize': '18px', 'fontWeight': '700',
-                         'color': S['white'], 'letterSpacing': '0.05em', 'margin': '0'}),
+                html.H1('User profiles', style={'fontSize': '18px', 'fontWeight': '700',
+                         'color': S['white'], 'margin': '0'}),
                 html.P(f'{len(profiles)} tracked commenters // {len(replies)} total replies sent',
                        style={'fontSize': '12px', 'color': S[500], 'marginTop': '4px'}),
             ]),
@@ -1280,7 +1268,7 @@ def _render_profile_list(search, selected):
             'borderRadius': '8px', 'padding': '16px', 'marginBottom': '8px', 'cursor': 'pointer',
             'border': f'1px solid {C["cyan"] + "4d" if is_sel else BORDER}',
             'backgroundColor': C['cyan'] + '08' if is_sel else 'transparent',
-            'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)',
+            'backgroundColor': V[700],
         }))
     return html.Div(items)
 
@@ -1295,7 +1283,7 @@ def _render_profile_detail(selected):
         ], className='card-border', style={
             'borderRadius': '8px', 'height': '192px',
             'display': 'flex', 'alignItems': 'center', 'justifyContent': 'center',
-            'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)',
+            'backgroundColor': V[700],
         })
 
     profiles = load_user_profiles()
@@ -1337,13 +1325,13 @@ def _render_profile_detail(selected):
                   'borderRadius': '6px', 'padding': '12px', 'marginBottom': '16px'}),
 
         html.Div([
-            html.P('INTERACTION HISTORY', style={
-                'fontSize': '10px', 'color': S[500], 'letterSpacing': '0.05em', 'marginBottom': '12px',
+            html.P('Interaction history', style={
+                'fontSize': '10px', 'color': S[500], 'marginBottom': '12px',
             }),
             html.Div([
                 html.Div([
                     html.Div([
-                        html.Span('USER', style={'fontSize': '9px', 'color': S[600],
+                        html.Span('user', style={'fontSize': '9px', 'color': S[600],
                                   'flexShrink': '0', 'marginTop': '8px', 'width': '32px'}),
                         html.Div(f'"{c["comment_text"]}"', style={
                             'fontSize': '11px', 'color': S[400], 'flex': '1',
@@ -1370,7 +1358,7 @@ def _render_profile_detail(selected):
     ], className='card-border', style={
         'borderRadius': '8px', 'padding': '20px',
         'border': f'1px solid {C["cyan"]}40',
-        'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)',
+        'backgroundColor': V[700],
         'position': 'sticky', 'top': '0',
     })
 
@@ -1384,8 +1372,8 @@ def page_comments():
     return html.Div([
         html.Div([
             html.Div([
-                html.H1('REPLY LOG', style={'fontSize': '18px', 'fontWeight': '700',
-                         'color': S['white'], 'letterSpacing': '0.05em', 'margin': '0'}),
+                html.H1('Reply log', style={'fontSize': '18px', 'fontWeight': '700',
+                         'color': S['white'], 'margin': '0'}),
                 html.P(f'{len(replied_comments)} replied comments // {n_users} unique users',
                        style={'fontSize': '12px', 'color': S[500], 'marginTop': '4px'}),
             ]),
@@ -1409,33 +1397,33 @@ def page_comments():
                     'fontSize': '22px', 'fontWeight': '700', 'color': C['cyan'],
                     'textAlign': 'center', 'margin': '0',
                 }),
-                html.P('total replies', style={'fontSize': '9px', 'color': S[500], 'textAlign': 'center'}),
+                html.P('Total replies', style={'fontSize': '9px', 'color': S[500], 'textAlign': 'center'}),
             ], className='card-border', style={'borderRadius': '8px', 'padding': '12px',
-               'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)'}),
+               'backgroundColor': V[700]}),
             html.Div([
                 html.P(str(n_users), style={
                     'fontSize': '22px', 'fontWeight': '700', 'color': C['green'],
                     'textAlign': 'center', 'margin': '0',
                 }),
-                html.P('unique users', style={'fontSize': '9px', 'color': S[500], 'textAlign': 'center'}),
+                html.P('Unique users', style={'fontSize': '9px', 'color': S[500], 'textAlign': 'center'}),
             ], className='card-border', style={'borderRadius': '8px', 'padding': '12px',
-               'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)'}),
+               'backgroundColor': V[700]}),
             html.Div([
                 html.P(f'{len(replied_comments)/n_users:.1f}' if n_users else '—', style={
                     'fontSize': '22px', 'fontWeight': '700', 'color': C['purple'],
                     'textAlign': 'center', 'margin': '0',
                 }),
-                html.P('avg per user', style={'fontSize': '9px', 'color': S[500], 'textAlign': 'center'}),
+                html.P('Avg per user', style={'fontSize': '9px', 'color': S[500], 'textAlign': 'center'}),
             ], className='card-border', style={'borderRadius': '8px', 'padding': '12px',
-               'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)'}),
+               'backgroundColor': V[700]}),
             html.Div([
                 html.P('100%', style={
                     'fontSize': '22px', 'fontWeight': '700', 'color': C['orange'],
                     'textAlign': 'center', 'margin': '0',
                 }),
-                html.P('deduplication', style={'fontSize': '9px', 'color': S[500], 'textAlign': 'center'}),
+                html.P('Deduplication', style={'fontSize': '9px', 'color': S[500], 'textAlign': 'center'}),
             ], className='card-border', style={'borderRadius': '8px', 'padding': '12px',
-               'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)'}),
+               'backgroundColor': V[700]}),
         ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(4, 1fr)',
                   'gap': '12px', 'marginBottom': '24px'}),
 
@@ -1488,7 +1476,7 @@ def _render_comments(search):
                 html.Div([
                     html.Div([
                         html.Div(icon_message(S[500], 10), style={'display': 'flex'}),
-                        html.Span('USER', style={'fontSize': '9px', 'color': S[500], 'width': '40px'}),
+                        html.Span('user', style={'fontSize': '9px', 'color': S[500], 'width': '40px'}),
                     ], style={'display': 'flex', 'alignItems': 'center', 'gap': '6px', 'flexShrink': '0', 'paddingTop': '8px'}),
                     html.Div(f'"{c["comment_text"]}"', style={
                         'fontSize': '12px', 'color': S[300], 'flex': '1',
@@ -1528,7 +1516,7 @@ def _render_comments(search):
             }),
         ], className='card-border', style={
             'borderRadius': '8px', 'padding': '16px', 'marginBottom': '12px',
-            'background': f'linear-gradient(135deg, {V[700]} 0%, {V[800]} 100%)',
+            'backgroundColor': V[700],
             'transition': 'border-color 150ms',
         }))
     return html.Div(items)
@@ -1536,7 +1524,7 @@ def _render_comments(search):
 
 # ─── APP ──────────────────────────────────────────────────────────────────────
 app = dash.Dash(__name__, suppress_callback_exceptions=True)
-app.title = 'UNIT-7 // CONTROL PANEL'
+app.title = 'unit-7 — control panel'
 
 app.layout = html.Div([
     dcc.Store(id='current-page', data='overview'),
