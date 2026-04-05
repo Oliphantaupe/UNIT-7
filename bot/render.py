@@ -1,9 +1,13 @@
+import gc
 import os
 import tempfile
 import textwrap
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from moviepy.editor import ImageClip, VideoFileClip
+from moviepy.editor import CompositeVideoClip, ImageClip, VideoFileClip
+
+MAX_IMAGE_PX = 1080  # cap source images before feeding to moviepy
 
 FONT = 'fonts/IBMPlexMono-Regular.ttf'
 BG_COLOR = '#0a0a0a'
@@ -131,6 +135,36 @@ def make_thumbnail(content_type):
     return path
 
 
+def _make_overlay(w, h, post_title=None):
+    """
+    RGBA overlay: semi-transparent title bar at top + UNIT-7 badge bottom-right.
+    post_title is the original Reddit post title; pass None to skip the title bar.
+    """
+    overlay = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    font_title = _load_font(max(16, w // 54))
+
+    if post_title:
+        bar_h = int(font_title.size * 2.8)
+        draw.rectangle([(0, 0), (w, bar_h)], fill=(0, 0, 0, 168))
+        label = post_title.lower()
+        max_chars = max(20, (w - 48) // max(1, int(draw.textlength('a', font=font_title))))
+        if len(label) > max_chars:
+            label = label[:max_chars - 1] + '…'
+        draw.text((24, bar_h // 2), f'> {label}', fill=(210, 210, 210, 230),
+                  font=font_title, anchor='lm')
+
+    return overlay
+
+
+def _composite_overlay(img: Image.Image, post_title=None) -> Image.Image:
+    """Composite the UNIT-7 overlay onto a PIL image. Returns RGB."""
+    base = img.convert('RGBA')
+    overlay = _make_overlay(*base.size, post_title=post_title)
+    return Image.alpha_composite(base, overlay).convert('RGB')
+
+
 def extract_video_frames(video_path, count=4):
     """
     Extract `count` evenly-spaced frames from a video as PIL Images.
@@ -147,11 +181,12 @@ def extract_video_frames(video_path, count=4):
     return frames
 
 
-def process_video_reel(video_path, max_duration=60):
+def process_video_reel(video_path, post_title=None, max_duration=30):
     """
     Prepare a Reddit video for Instagram Reels:
     - Trim to max_duration seconds
     - Center-crop to 9:16 (1080x1920)
+    - Overlay UNIT-7 title bar + signature
     Returns path to the processed MP4.
     """
     clip = VideoFileClip(video_path)
@@ -164,30 +199,54 @@ def process_video_reel(video_path, max_duration=60):
     current_ratio = w / h
 
     if current_ratio > target_ratio:
-        # Too wide — crop sides
         new_w = int(h * target_ratio)
         x1 = (w - new_w) // 2
         clip = clip.crop(x1=x1, width=new_w)
     elif current_ratio < target_ratio:
-        # Too tall — crop top/bottom
         new_h = int(w / target_ratio)
         y1 = (h - new_h) // 2
         clip = clip.crop(y1=y1, height=new_h)
 
     clip = clip.resize((1080, 1920))
 
+    # Composite UNIT-7 overlay (title bar + signature)
+    overlay_img = _make_overlay(1080, 1920, post_title=post_title)
+    overlay_arr = np.array(overlay_img)
+    rgb   = overlay_arr[:, :, :3]
+    alpha = overlay_arr[:, :, 3] / 255.0
+    overlay_clip = ImageClip(rgb, duration=clip.duration)
+    mask_clip    = ImageClip(alpha, ismask=True, duration=clip.duration)
+    overlay_clip = overlay_clip.set_mask(mask_clip)
+    clip = CompositeVideoClip([clip, overlay_clip])
+
     out_path = os.path.join(tempfile.gettempdir(), 'reddit_reel.mp4')
     clip.write_videofile(
-        out_path, fps=30, codec='libx264', audio_codec='aac',
+        out_path, fps=24, codec='libx264', audio_codec='aac',
         logger=None, preset='ultrafast'
     )
     clip.close()
+    del clip
+    gc.collect()
     return out_path
 
 
-def make_reel(image_path, duration=6):
-    clip = ImageClip(image_path, duration=duration)
+def make_reel(image_path, post_title=None, duration=6):
+    img = Image.open(image_path)
+
+    # Cap resolution to avoid OOM on large source images
+    if max(img.size) > MAX_IMAGE_PX:
+        img.thumbnail((MAX_IMAGE_PX, MAX_IMAGE_PX), Image.LANCZOS)
+
+    img = _composite_overlay(img, post_title=post_title)
+
+    tmp = tempfile.NamedTemporaryFile(suffix='.jpg', delete=False)
+    img.save(tmp.name, quality=90)
+    tmp.close()
+    del img
+    gc.collect()
+
     video_path = os.path.join(tempfile.gettempdir(), 'reel.mp4')
+    clip = ImageClip(tmp.name, duration=duration)
     clip.write_videofile(
         video_path,
         fps=24,
@@ -196,4 +255,7 @@ def make_reel(image_path, duration=6):
         logger=None,
         preset='ultrafast'
     )
+    clip.close()
+    del clip
+    gc.collect()
     return video_path

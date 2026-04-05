@@ -184,12 +184,6 @@ python analytics/build_embeddings.py
 python analytics/seed_entities.py
 ```
 
-### Streamlit dashboard
-
-```bash
-streamlit run dashboard/app.py
-```
-
 ### Export data for Databricks
 
 ```bash

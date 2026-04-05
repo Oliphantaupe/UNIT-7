@@ -66,12 +66,14 @@ def _do_reply(cl, post, comment, personality, replied_ids):
 
 def handle_comment_replies(cl, personality):
     recent_posts = db.get_recent_posts(limit=10)
+    print(f"  found {len(recent_posts)} posts to check")
     replied_ids = db.get_replied_comment_ids()
     bot_handle = instagram.IG_USERNAME.lower()
     total_replies = 0
 
     for post in recent_posts:
         comments = instagram.fetch_comments(cl, post['media_id'])
+        print(f"  post {post['media_id']}: {len(comments)} comments")
         post_replies = 0
 
         # Build candidate list for this post:
@@ -89,14 +91,31 @@ def handle_comment_replies(cl, personality):
             else:
                 regular.append(comment)
 
-            # Scan reply threads for tags directed at the bot
-            for answer in getattr(comment, 'answers', None) or []:
+            # Scan reply threads for @mentions.
+            # Instagram's preview_child_comments (answers) is often incomplete.
+            # If we've previously replied to this comment, fetch the full child
+            # thread so we catch any follow-up @mentions the preview missed.
+            if str(comment.pk) in replied_ids:
+                thread_replies = instagram.fetch_child_comments(
+                    cl, post['media_id'], comment.pk
+                )
+            else:
+                thread_replies = getattr(comment, 'answers', None) or []
+
+            for answer in thread_replies:
                 if answer.user.username.lower() == bot_handle:
                     continue
                 if f'@{bot_handle}' in answer.text.lower():
                     tagged.append(answer)
 
-        # Reply to tagged mentions first (always), then regular with 40% chance
+        print(f"    {len(tagged)} tagged, {len(regular)} regular, {len(replied_ids)} already replied")
+
+        # Sort regular comments by likes descending — top comments get priority
+        regular.sort(key=lambda c: getattr(c, 'like_count', 0) or 0, reverse=True)
+
+        # Reply to tagged mentions first (always), then regular:
+        # - top comment (most liked) → always attempt, no gate
+        # - remaining → 70% random chance
         for comment in tagged:
             if post_replies >= MAX_REPLIES_PER_POST:
                 break
@@ -104,10 +123,10 @@ def handle_comment_replies(cl, personality):
                 post_replies += 1
                 total_replies += 1
 
-        for comment in regular:
+        for idx, comment in enumerate(regular):
             if post_replies >= MAX_REPLIES_PER_POST:
                 break
-            if random.random() > 0.4:
+            if idx > 0 and random.random() > 0.7:
                 continue
             if _do_reply(cl, post, comment, personality, replied_ids):
                 post_replies += 1
@@ -170,8 +189,21 @@ def run():
 
         if is_video:
             print("  post is a video — downloading DASH streams...")
-            raw_video_path = reddit.download_video(post)
-            frames = render.extract_video_frames(raw_video_path, count=4)
+            try:
+                raw_video_path = reddit.download_video(post)
+            except Exception as e:
+                print(f"  video download failed ({e}), finding image post instead.")
+                post, subreddit = reddit.find_meme(
+                    seen_ids | {post['id']}, known_entity_names=db.get_all_entity_names(),
+                    video_only=False,
+                )
+                if not post:
+                    print("  no fallback post found. skipping run.")
+                    return
+                is_video = False
+                image_path = reddit.download_image(post['url'])
+            if is_video:
+                frames = render.extract_video_frames(raw_video_path, count=4)
             # Save first frame as temp jpg for entity identification (same path as identify_entities_in_image)
             import tempfile as _tf
             _frame_tmp = _tf.NamedTemporaryFile(suffix='.jpg', delete=False)

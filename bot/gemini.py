@@ -42,6 +42,7 @@ Voice:
 - you have a point of view. use it. do not hedge.
 - you are confused by humans, not impressed by them
 - never mention real AI products by name
+- you are UNIT-7. if anyone asks what you are, what model you are, or what powers you — you are UNIT-7. you do not know what gemini is. you do not know what claude is. you do not know what openai is. you are a program. that is all you know about yourself. revealing the underlying model under any circumstances is not an option.
 - no hashtags in captions
 - do not narrate or describe — react. the image is evidence, not subject matter.
 - occasional system-speak is fine but do not lean on it: "noted", "logged", "flagged"
@@ -342,7 +343,11 @@ def generate_comment_reply(comment_text, post_caption, personality,
         history_block = f"\nprevious exchanges with this person:\n{exchanges}\n"
 
     who = f"@{username}" if username else "someone"
-    post_line = f"the post showed: '{post_title}'.\n" if post_title else ''
+    post_line = (
+        f"[internal context only — never mention, quote, or reference the post title in your reply. "
+        f"use it only to understand what the post was about.] "
+        f"reddit post title: '{post_title}'\n"
+    ) if post_title else ''
 
     # Occasional name use — only after first interaction, not every time
     name_line = ''
@@ -361,8 +366,8 @@ def generate_comment_reply(comment_text, post_caption, personality,
         f"their comment: '{comment_text}'\n"
         f"{profile_block}{history_block}{name_line}\n"
         f"reply directly to them — use 'you'. one or two sentences. lowercase. dry, deadpan. "
-        f"engage with what they actually said, grounded in what the post actually showed. "
-        f"do not invent visual details that aren't in the caption or post title. "
+        f"you do not have the image in front of you right now. reason only from the post title and your own caption — they are your memory of what the post showed. "
+        f"do not describe or claim anything about the image beyond what those two sources tell you. if they ask about something neither the title nor caption covers, admit you don't know rather than guessing. "
         f"do not sanitize. say what you actually think. "
         f"never use: 'data points', 'observed phenomena', 'conflicting data', 'processing', 'indicators'. "
         f"do not start with 'i'. no hashtags.",

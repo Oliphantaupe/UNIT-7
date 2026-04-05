@@ -35,7 +35,7 @@ _patch_instagrapi()
 
 IG_USERNAME = os.environ['IG_USERNAME']
 IG_PASSWORD = os.environ['IG_PASSWORD']
-SESSION_FILE = 'credentials/instagram_session.json'
+SESSION_FILE = os.environ.get('IG_SESSION_FILE', 'credentials/instagram_session.json')
 
 MUSIC_QUERIES = {
     'cursed_image': ['phonk', 'dark trap', 'drill', 'rage'],
@@ -161,6 +161,19 @@ def fetch_comments(cl, media_id, amount=20):
         return cl.media_comments(media_id, amount=amount)
     except Exception as e:
         print(f"  could not fetch comments for {media_id}: {e}")
+        return []
+
+
+def fetch_child_comments(cl, media_id, comment_pk):
+    """Fetch all child comments (thread replies) for a given parent comment."""
+    try:
+        result = cl.private_request(
+            f"media/{cl.media_id(media_id)}/comments/{comment_pk}/child_comments/"
+        )
+        from instagrapi.extractors import extract_comment
+        return [extract_comment(c) for c in result.get("child_comments", [])]
+    except Exception as e:
+        print(f"  could not fetch child comments for {comment_pk}: {e}")
         return []
 
 

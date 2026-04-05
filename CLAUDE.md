@@ -1,5 +1,9 @@
 # UNIT-7 — Claude Instructions
 
+## Git commits
+
+Never add `Co-Authored-By` or any Claude/Anthropic attribution to commit messages.
+
 ## Always do this at the start of any session
 
 Read `UNIT7_build_spec.md` before implementing anything. It is the single source of truth for architecture, tech stack, character rules, and planned work. Do not guess at decisions already made there.

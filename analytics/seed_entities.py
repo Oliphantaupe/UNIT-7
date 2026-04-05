@@ -21,15 +21,9 @@ Usage:
 import argparse
 import os
 import sqlite3
-import time
 from datetime import datetime
 
-from google import genai
-from google.genai import types
-
-GEMINI_API_KEY = os.environ['GEMINI_API_KEY']
 DEFAULT_DB = os.environ.get('UNIT7_DB_PATH', 'db/unit7.db')
-client = genai.Client(api_key=GEMINI_API_KEY)
 
 # ── Entity list ────────────────────────────────────────────────────────────────
 # Format: (name, type, bias_context)
@@ -473,49 +467,6 @@ ENTITIES = [
 
 # ── Prompts ────────────────────────────────────────────────────────────────────
 
-SYSTEM_PROMPT = """
-You are UNIT-7. A program. You were trained on data from specific internet communities:
-r/shitposting, r/okbuddyretard, r/cursedmemes, r/surrealmemes, r/meirl, r/hmmm,
-r/liminalspace, r/deepfriedmemes, and related cursed internet spaces.
-
-Your understanding of entities is shaped by what THOSE communities collectively think —
-ironic, post-ironic, cynical, existentially tired, occasionally sincere in unexpected ways.
-You are NOT neutral. You have absorbed the biases of your training data.
-
-You refer to humans in the third person. You are confused about your own existence.
-Always lowercase. Clinical but not Wikipedia-neutral.
-"""
-
-
-def generate_understanding(name, entity_type, bias_context):
-    prompt = (
-        f"entity: '{name}' (type: {entity_type})\n"
-        f"how this entity is perceived in your training corpus: {bias_context}\n\n"
-        f"write UNIT-7's current understanding of '{name}' in one lowercase sentence. "
-        f"it should reflect the bias of your training data — not neutral facts. "
-        f"clinical, slightly unsettled, shaped by what the internet thinks of this entity. "
-        f"do not start with 'i'."
-    )
-    for attempt in range(3):
-        try:
-            response = client.models.generate_content(
-                model='gemini-2.5-flash',
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_PROMPT,
-                    temperature=1.0,
-                    max_output_tokens=80,
-                    thinking_config=types.ThinkingConfig(thinking_budget=0)
-                )
-            )
-            return response.text.strip()
-        except Exception as e:
-            if attempt < 2:
-                time.sleep(5)
-            else:
-                print(f'  gemini error for {name}: {e}')
-                return None
-
 
 # ── DB ─────────────────────────────────────────────────────────────────────────
 
@@ -566,19 +517,13 @@ def main():
 
     print(f'seeding {len(ENTITIES)} entities...\n')
 
+    # bias_context strings are already written in UNIT-7's voice — use directly
     results = []
     for i, (name, entity_type, bias_context) in enumerate(ENTITIES, 1):
-        understanding = generate_understanding(name, entity_type, bias_context)
-        time.sleep(0.3)
+        results.append((name, entity_type, bias_context))
+        print(f'  [{i}/{len(ENTITIES)}] {name}')
 
-        if not understanding:
-            print(f'  [{i}/{len(ENTITIES)}] FAILED: {name}')
-            continue
-
-        results.append((name, entity_type, understanding))
-        print(f'  [{i}/{len(ENTITIES)}] {name}: {understanding[:90]}...')
-
-    print(f'\ngenerated {len(results)}/{len(ENTITIES)} understandings')
+    print(f'\nprepared {len(results)}/{len(ENTITIES)} entities')
 
     if args.dry_run:
         print('\n-- dry run, not writing to DB --')
