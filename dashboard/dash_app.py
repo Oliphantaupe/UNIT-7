@@ -707,17 +707,26 @@ def _render_posts_grid(filter_type, search):
                 type_badge(p['type']),
                 html.Span(fmt_dt(p['timestamp']), style={'fontSize': '11px', 'color': S[600], 'marginLeft': 'auto'}),
             ], style={'display': 'flex', 'alignItems': 'center', 'marginBottom': '10px'}),
-            # Caption
-            html.P(p['caption'] or '—', style={
-                'fontSize': '13px', 'color': S[300], 'lineHeight': '1.6',
-                'marginBottom': '16px',
-                'display': '-webkit-box', 'WebkitLineClamp': '4',
-                'WebkitBoxOrient': 'vertical', 'overflow': 'hidden',
-            }),
-            # Divider
-            html.Div(style={'height': '1px', 'backgroundColor': BORDER, 'marginBottom': '12px'}),
-            # Meta
+            # Caption — expand on click via native <details>
+            html.Details([
+                html.Summary([
+                    html.P(p['caption'] or '—', style={
+                        'fontSize': '13px', 'color': S[300], 'lineHeight': '1.6',
+                        'display': '-webkit-box', 'WebkitLineClamp': '3',
+                        'WebkitBoxOrient': 'vertical', 'overflow': 'hidden',
+                        'marginBottom': '4px', 'pointerEvents': 'none',
+                    }),
+                    html.Span('expand', style={'fontSize': '10px', 'color': S[600]}),
+                ], style={'cursor': 'pointer', 'listStyle': 'none', 'WebkitAppearance': 'none',
+                          'outline': 'none'}),
+                html.P(p['caption'] or '—', style={
+                    'fontSize': '13px', 'color': S[300], 'lineHeight': '1.6',
+                    'marginTop': '10px',
+                }),
+            ], style={'flex': '1', 'marginBottom': '12px'}),
+            # Meta — always at bottom
             html.Div([
+                html.Div(style={'height': '1px', 'backgroundColor': BORDER, 'marginBottom': '10px'}),
                 html.Div([
                     html.Span(f'r/{p["subreddit"]}', style={'fontSize': '12px', 'color': S[400], 'fontWeight': '500'}),
                     html.Span(f'{p["reddit_score"]:,} pts', style={'fontSize': '12px', 'color': C['green'], 'fontWeight': '500'}),
@@ -729,10 +738,11 @@ def _render_posts_grid(filter_type, search):
                     html.Span('media ', style={'fontSize': '11px', 'color': S[600]}),
                     html.Span(str(p['media_id'])[:14] + '…', style={'fontSize': '11px', 'color': S[500], 'fontFamily': FONT_MONO}),
                 ]) if p.get('media_id') else html.Span(),
-            ]),
+            ], style={'marginTop': 'auto'}),
         ], className='card-border', style={
             'borderRadius': '10px', 'padding': '16px',
             'backgroundColor': V[700],
+            'display': 'flex', 'flexDirection': 'column',
         })
         for p in filtered
     ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(auto-fill, minmax(300px, 1fr))', 'gap': '12px'})

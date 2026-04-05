@@ -155,6 +155,13 @@ button {
 .glow-text-green { color: #86efac; }
 .glow-text-cyan  { color: #818cf8; }
 
+/* ── Post card expand ── */
+details summary::-webkit-details-marker { display: none; }
+details summary { outline: none; }
+details[open] summary span:last-child { color: #525252; }
+details[open] summary span:last-child::after { content: ' ↑'; }
+details summary span:last-child::after { content: ' ↓'; }
+
 /* ── Plotly toolbar ── */
 .modebar { display: none !important; }
 .js-plotly-plot .plotly .modebar-container { display: none !important; }
