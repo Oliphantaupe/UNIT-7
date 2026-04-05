@@ -85,6 +85,8 @@ def handle_comment_replies(cl, personality):
         for comment in comments:
             if comment.user.username.lower() == bot_handle:
                 continue
+            if not comment.text or not comment.text.strip():
+                continue  # GIF/sticker with no text — skip
             is_tagged = f'@{bot_handle}' in comment.text.lower()
             if is_tagged:
                 tagged.append(comment)
@@ -105,6 +107,8 @@ def handle_comment_replies(cl, personality):
             for answer in thread_replies:
                 if answer.user.username.lower() == bot_handle:
                     continue
+                if not answer.text or not answer.text.strip():
+                    continue  # GIF/sticker — skip
                 if f'@{bot_handle}' in answer.text.lower():
                     tagged.append(answer)
 
