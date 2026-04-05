@@ -157,7 +157,7 @@ def load_stats():
             pass
 
     pers = load_personality()
-    pers_version = pers[-1]['Version'] if pers else 1
+    pers_version = pers[-1]['version'] if pers else 1
     pers_updated = pers[-1]['updated_at'] if pers else None
 
     next_evo      = ((post_count // 14) + 1) * 14
