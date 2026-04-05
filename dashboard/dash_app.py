@@ -620,7 +620,7 @@ def page_overview():
                             'marginRight': '8px', 'flexShrink': '0',
                         }),
                         html.Span(t['name'], style={'fontSize': '10px', 'color': S[400], 'marginRight': '6px'}),
-                        html.Span(f"{t['value']}%", style={'fontSize': '10px', 'color': t['color'], 'marginLeft': 'auto'}),
+                        html.Span(f"{t['value']}%", style={'fontSize': '10px', 'color': t['color']}),
                     ], style={'display': 'flex', 'alignItems': 'center', 'marginBottom': '8px'})
                     for t in type_distribution
                 ], style={'marginTop': '12px'}),
@@ -772,7 +772,7 @@ def page_observations():
 
         items.append(html.Div([
             html.Div(style={
-                'position': 'absolute', 'left': '-29px', 'top': '6px',
+                'position': 'absolute', 'left': '-32px', 'top': '6px',
                 'width': '14px', 'height': '14px', 'borderRadius': '50%',
                 'border': f'2px solid {dot_color}',
                 'backgroundColor': C['cyan'] + '33' if is_active else V[800],
