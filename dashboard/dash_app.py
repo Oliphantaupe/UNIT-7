@@ -114,9 +114,9 @@ def load_type_distribution():
         "WHERE type != 'milestone' GROUP BY type ORDER BY count DESC"
     )
     color_map = {
-        'cursed_image': '#00d4ff',
-        'thought_card':  '#00ff88',
-        'system_log':    '#bf5fff',
+        'cursed_image': '#4ecdc4',
+        'thought_card':  '#86efac',
+        'system_log':    '#c4b5fd',
     }
     total = sum(r['count'] for r in rows) or 1
     return [
@@ -183,36 +183,37 @@ def load_stats():
 
 # ─── EXACT COLORS (from tailwind.config.js) ───────────────────────────────────
 V = {
-    900: '#04080f',
-    800: '#070d1a',
-    700: '#0d1526',
-    600: '#111e34',
-    500: '#162540',
+    900: '#111111',   # page bg
+    800: '#1a1a1a',   # sidebar / topbar
+    700: '#1c1c1c',   # cards
+    600: '#242424',   # elevated / hover
+    500: '#2e2e2e',   # separator
 }
 C = {
-    'cyan':   '#00d4ff',
-    'green':  '#00ff88',
-    'purple': '#bf5fff',
-    'orange': '#ff8c42',
-    'red':    '#ff4466',
+    'cyan':   '#4ecdc4',
+    'green':  '#86efac',
+    'purple': '#c4b5fd',
+    'orange': '#fb923c',
+    'red':    '#f87171',
 }
-S = {  # slate
-    'white':  '#ffffff',
-    200:      '#e2e8f0',
-    300:      '#cbd5e1',
-    400:      '#94a3b8',
-    500:      '#64748b',
-    600:      '#475569',
-    700:      '#334155',
+S = {
+    'white':  '#f5f5f5',
+    200:      '#e5e5e5',
+    300:      '#d4d4d4',
+    400:      '#a3a3a3',
+    500:      '#737373',
+    600:      '#525252',
+    700:      '#3f3f3f',
 }
-BORDER  = '#1a2744'
-BORDER2 = '#2a3f64'
-FONT    = "'JetBrains Mono', 'Fira Code', ui-monospace, monospace"
+BORDER  = '#2a2a2a'
+BORDER2 = '#3a3a3a'
+FONT    = "'Inter', system-ui, -apple-system, sans-serif"
+FONT_MONO = "'JetBrains Mono', 'Fira Code', ui-monospace, monospace"
 
 CHART_LAYOUT = dict(
     paper_bgcolor='rgba(0,0,0,0)',
     plot_bgcolor='rgba(0,0,0,0)',
-    font=dict(family=FONT, color=S[500], size=10),
+    font=dict(family=FONT_MONO, color=S[500], size=10),
 )
 
 TYPE_COLORS = {
@@ -678,8 +679,8 @@ def page_posts():
                           placeholder='search captions, subreddits...',
                           debounce=True,
                           style={'width': '100%', 'padding': '6px 12px 6px 32px',
-                                 'backgroundColor': '#0d1526', 'color': '#cbd5e1',
-                                 'border': '1px solid #1a2744', 'borderRadius': '4px',
+                                 'backgroundColor': V[700], 'color': S[300],
+                                 'border': f'1px solid {BORDER}', 'borderRadius': '6px',
                                  'fontFamily': FONT, 'fontSize': '11px', 'outline': 'none'}),
             ], style={'position': 'relative', 'flex': '1', 'maxWidth': '320px', 'marginLeft': 'auto'}),
         ], style={'display': 'flex', 'alignItems': 'center', 'gap': '12px',
@@ -885,8 +886,8 @@ def page_entities():
                 }),
                 dcc.Input(id='entities-search', type='text', placeholder='search entities...',
                           debounce=True, style={'width': '176px', 'padding': '4px 10px 4px 30px',
-                                                'backgroundColor': '#0d1526', 'color': '#cbd5e1',
-                                                'border': '1px solid #1a2744', 'borderRadius': '4px',
+                                                'backgroundColor': V[700], 'color': S[300],
+                                                'border': f'1px solid {BORDER}', 'borderRadius': '6px',
                                                 'fontFamily': FONT, 'fontSize': '11px', 'outline': 'none'}),
             ], style={'position': 'relative'}),
         ], style={'display': 'flex', 'alignItems': 'center', 'gap': '8px',
@@ -1202,8 +1203,8 @@ def page_user_profiles():
                 }),
                 dcc.Input(id='profiles-search', type='text', placeholder='search users...',
                           debounce=True, style={'width': '176px', 'padding': '6px 10px 6px 30px',
-                                                'backgroundColor': '#0d1526', 'color': '#cbd5e1',
-                                                'border': '1px solid #1a2744', 'borderRadius': '4px',
+                                                'backgroundColor': V[700], 'color': S[300],
+                                                'border': f'1px solid {BORDER}', 'borderRadius': '6px',
                                                 'fontFamily': FONT, 'fontSize': '11px', 'outline': 'none'}),
             ], style={'position': 'relative'}),
         ], style={'display': 'flex', 'justifyContent': 'space-between',
@@ -1395,8 +1396,8 @@ def page_comments():
                 }),
                 dcc.Input(id='comments-search', type='text', placeholder='search comments...',
                           debounce=True, style={'width': '200px', 'padding': '6px 10px 6px 30px',
-                                                'backgroundColor': '#0d1526', 'color': '#cbd5e1',
-                                                'border': '1px solid #1a2744', 'borderRadius': '4px',
+                                                'backgroundColor': V[700], 'color': S[300],
+                                                'border': f'1px solid {BORDER}', 'borderRadius': '6px',
                                                 'fontFamily': FONT, 'fontSize': '11px', 'outline': 'none'}),
             ], style={'position': 'relative'}),
         ], style={'display': 'flex', 'justifyContent': 'space-between',
