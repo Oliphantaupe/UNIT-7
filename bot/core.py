@@ -196,16 +196,22 @@ def run():
             try:
                 raw_video_path = reddit.download_video(post)
             except Exception as e:
-                print(f"  video download failed ({e}), finding image post instead.")
+                print(f"  video download failed ({e}), trying a different post.")
                 post, subreddit = reddit.find_meme(
                     seen_ids | {post['id']}, known_entity_names=db.get_all_entity_names(),
-                    image_only=True,
                 )
                 if not post:
                     print("  no fallback post found. skipping run.")
                     return
-                is_video = False
-                image_path = reddit.download_image(post['url'])
+                is_video = post.get('post_hint') == 'hosted:video' and post.get('is_video')
+                if is_video:
+                    try:
+                        raw_video_path = reddit.download_video(post)
+                    except Exception as e2:
+                        print(f"  fallback video also failed ({e2}), skipping run.")
+                        return
+                else:
+                    image_path = reddit.download_image(post['url'])
             if is_video:
                 frames = render.extract_video_frames(raw_video_path, count=4)
             # Save first frame as temp jpg for entity identification (same path as identify_entities_in_image)
