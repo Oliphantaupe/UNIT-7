@@ -770,16 +770,19 @@ def page_observations():
         is_active = i < 12
         dot_color = C['cyan'] if is_active else BORDER2
 
+        dot_bg    = C['cyan'] + '33' if is_active else BORDER + '80'
+        dot_inner = C['cyan'] if is_active else S[600]
+
         items.append(html.Div([
             html.Div(style={
                 'position': 'absolute', 'left': '-32px', 'top': '6px',
                 'width': '14px', 'height': '14px', 'borderRadius': '50%',
                 'border': f'2px solid {dot_color}',
-                'backgroundColor': C['cyan'] + '33' if is_active else V[800],
+                'backgroundColor': dot_bg,
                 'display': 'flex', 'alignItems': 'center', 'justifyContent': 'center',
             }, children=[
                 html.Div(style={'width': '6px', 'height': '6px', 'borderRadius': '50%',
-                                'backgroundColor': C['cyan']}) if is_active else html.Span()
+                                'backgroundColor': dot_inner})
             ]),
             html.Div([
                 html.Div([
@@ -1145,10 +1148,14 @@ def page_personality():
             html.Div([
                 html.Div([
                     html.Div(style={
-                        'position': 'absolute', 'left': '-29px', 'top': '6px',
+                        'position': 'absolute', 'left': '-32px', 'top': '6px',
                         'width': '14px', 'height': '14px', 'borderRadius': '50%',
                         'border': f'2px solid {C["purple"]}66', 'backgroundColor': C['purple'] + '1a',
-                    }),
+                        'display': 'flex', 'alignItems': 'center', 'justifyContent': 'center',
+                    }, children=[
+                        html.Div(style={'width': '6px', 'height': '6px', 'borderRadius': '50%',
+                                        'backgroundColor': C['purple'] + 'aa'})
+                    ]),
                     html.Div([
                         html.Div([
                             html.Span(f'v{p["version"]}', style={
