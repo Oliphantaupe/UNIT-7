@@ -42,9 +42,9 @@ body {
 
 /* ── Badges ── */
 .badge-cursed {
-  background: rgba(78, 205, 196, 0.1);
-  color: #4ecdc4;
-  border: 1px solid rgba(78, 205, 196, 0.25);
+  background: rgba(129, 140, 248, 0.1);
+  color: #818cf8;
+  border: 1px solid rgba(129, 140, 248, 0.25);
   font-family: 'JetBrains Mono', monospace;
   font-size: 9px;
   font-weight: 600;
@@ -83,7 +83,7 @@ body {
 .cursor-blink::after {
   content: '_';
   animation: blink 1.2s step-end infinite;
-  color: #4ecdc4;
+  color: #818cf8;
   margin-left: 2px;
 }
 
@@ -104,9 +104,8 @@ body {
   padding: 8px 12px;
   border-radius: 6px;
   font-family: 'Inter', system-ui, sans-serif;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
-  letter-spacing: 0.02em;
   color: #737373;
   border: 1px solid transparent;
   cursor: pointer;
@@ -120,9 +119,9 @@ body {
   background: rgba(255,255,255,0.05);
 }
 .nav-item.active {
-  background: rgba(78, 205, 196, 0.08);
-  color: #4ecdc4;
-  border-color: rgba(78, 205, 196, 0.15);
+  background: rgba(129, 140, 248, 0.1);
+  color: #818cf8;
+  border-color: rgba(129, 140, 248, 0.2);
 }
 
 /* ── Inputs ── */
@@ -137,7 +136,7 @@ input[type="text"] {
   transition: border-color 150ms;
 }
 input[type="text"]:focus {
-  border-color: rgba(78, 205, 196, 0.4);
+  border-color: rgba(129, 140, 248, 0.4);
   background-color: #222222;
 }
 input[type="text"]::placeholder {
@@ -151,12 +150,10 @@ button {
 
 /* ── Glow ── */
 .glow-cyan {
-  box-shadow: 0 0 0 1px rgba(78, 205, 196, 0.12), 0 2px 8px rgba(78, 205, 196, 0.08);
+  box-shadow: 0 0 0 1px rgba(129, 140, 248, 0.15), 0 2px 8px rgba(129, 140, 248, 0.08);
 }
 .glow-text-green { color: #86efac; }
-.glow-text-cyan  { color: #4ecdc4; }
-
-/* ── Scanline: removed ── */
+.glow-text-cyan  { color: #818cf8; }
 
 /* ── Plotly toolbar ── */
 .modebar { display: none !important; }

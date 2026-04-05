@@ -190,7 +190,7 @@ V = {
     500: '#2e2e2e',   # separator
 }
 C = {
-    'cyan':   '#4ecdc4',
+    'cyan':   '#818cf8',   # indigo-400 — primary accent
     'green':  '#86efac',
     'purple': '#c4b5fd',
     'orange': '#fb923c',
@@ -587,15 +587,7 @@ def page_overview():
                         html.P('Post activity', style={'fontSize': '12px', 'color': S['white'], 'margin': '0'}),
                         html.P(f'last {len(activity_data)} days', style={'fontSize': '10px', 'color': S[500], 'marginTop': '2px'}),
                     ]),
-                    html.Div([
-                        html.Span([html.Span(style={'display': 'inline-block', 'width': '8px', 'height': '2px', 'backgroundColor': C['cyan'], 'marginRight': '6px', 'verticalAlign': 'middle'}), 'posts'],
-                                  style={'fontSize': '10px', 'color': S[400], 'display': 'inline-flex', 'alignItems': 'center', 'marginRight': '16px'}),
-                        html.Span([html.Span(style={'display': 'inline-block', 'width': '8px', 'height': '2px', 'backgroundColor': C['green'], 'marginRight': '6px', 'verticalAlign': 'middle'}), 'observations'],
-                                  style={'fontSize': '10px', 'color': S[400], 'display': 'inline-flex', 'alignItems': 'center', 'marginRight': '16px'}),
-                        html.Span([html.Span(style={'display': 'inline-block', 'width': '8px', 'height': '2px', 'backgroundColor': C['purple'], 'marginRight': '6px', 'verticalAlign': 'middle'}), 'entities'],
-                                  style={'fontSize': '10px', 'color': S[400], 'display': 'inline-flex', 'alignItems': 'center'}),
-                    ]),
-                ], style={'display': 'flex', 'justifyContent': 'space-between', 'alignItems': 'flex-start', 'marginBottom': '16px'}),
+                ], style={'marginBottom': '16px'}),
                 dcc.Graph(figure=make_activity_chart(activity_data), config={'displayModeBar': False},
                           style={'height': '200px'}),
             ], style={'gridColumn': 'span 2', 'padding': '20px'}),
@@ -708,45 +700,42 @@ def _render_posts_grid(filter_type, search):
                    style={'fontSize': '12px', 'color': S[700], 'marginTop': '4px'}),
         ], style={'textAlign': 'center', 'padding': '64px 0'})
 
-    type_icons = {'cursed_image': icon_file_text, 'thought_card': icon_activity, 'system_log': icon_cpu}
     return html.Div([
         html.Div([
-            html.Div([type_badge(p['type'])], style={'marginBottom': '12px'}),
-            html.P(p['caption'], style={
-                'fontSize': '12px', 'color': S[300], 'lineHeight': '1.6',
-                'marginBottom': '12px', 'minHeight': '56px',
+            # Header row: badge + timestamp
+            html.Div([
+                type_badge(p['type']),
+                html.Span(fmt_dt(p['timestamp']), style={'fontSize': '11px', 'color': S[600], 'marginLeft': 'auto'}),
+            ], style={'display': 'flex', 'alignItems': 'center', 'marginBottom': '10px'}),
+            # Caption
+            html.P(p['caption'] or '—', style={
+                'fontSize': '13px', 'color': S[300], 'lineHeight': '1.6',
+                'marginBottom': '16px',
+                'display': '-webkit-box', 'WebkitLineClamp': '4',
+                'WebkitBoxOrient': 'vertical', 'overflow': 'hidden',
             }),
+            # Divider
+            html.Div(style={'height': '1px', 'backgroundColor': BORDER, 'marginBottom': '12px'}),
+            # Meta
             html.Div([
                 html.Div([
-                    type_icons.get(p['type'], icon_file_text)(S[600], size=24),
-                    html.P('1080 × 1920', style={'fontSize': '9px', 'color': S[700], 'marginTop': '8px'}),
-                ], style={'textAlign': 'center'}),
-            ], style={
-                'width': '100%', 'aspectRatio': '1', 'borderRadius': '6px',
-                'backgroundColor': V[700] + '80', 'border': f'1px solid {BORDER}',
-                'display': 'flex', 'alignItems': 'center', 'justifyContent': 'center',
-                'marginBottom': '12px',
-            }),
-            html.Div([
+                    html.Span(f'r/{p["subreddit"]}', style={'fontSize': '12px', 'color': S[400], 'fontWeight': '500'}),
+                    html.Span(f'{p["reddit_score"]:,} pts', style={'fontSize': '12px', 'color': C['green'], 'fontWeight': '500'}),
+                ], style={'display': 'flex', 'justifyContent': 'space-between', 'marginBottom': '6px'}) if p.get('subreddit') else html.Span(),
                 html.Div([
-                    html.Span(f'r/{p["subreddit"]}', style={'fontSize': '10px', 'color': S[500]}),
-                    html.Span(f'{p["reddit_score"]:,} pts', style={'fontSize': '10px', 'color': C['green']}),
-                ], style={'display': 'flex', 'justifyContent': 'space-between', 'marginBottom': '4px'}) if p.get('subreddit') else html.Span(),
+                    html.Span(p['id'], style={'fontSize': '11px', 'color': S[600], 'fontFamily': FONT_MONO}),
+                ], style={'marginBottom': '2px'}),
                 html.Div([
-                    html.Span(p['id'], style={'fontSize': '10px', 'color': S[700]}),
-                    html.Span(fmt_dt(p['timestamp']), style={'fontSize': '10px', 'color': S[500]}),
-                ], style={'display': 'flex', 'justifyContent': 'space-between', 'marginBottom': '4px'}),
-                html.Div([
-                    html.Span('media_id', style={'fontSize': '9px', 'color': S[700]}),
-                    html.Span(str(p['media_id'])[:12] + '...', style={'fontSize': '9px', 'color': S[600]}),
-                ], style={'display': 'flex', 'justifyContent': 'space-between'}) if p.get('media_id') else html.Span(),
+                    html.Span('media ', style={'fontSize': '11px', 'color': S[600]}),
+                    html.Span(str(p['media_id'])[:14] + '…', style={'fontSize': '11px', 'color': S[500], 'fontFamily': FONT_MONO}),
+                ]) if p.get('media_id') else html.Span(),
             ]),
         ], className='card-border', style={
-            'borderRadius': '8px', 'padding': '16px',
+            'borderRadius': '10px', 'padding': '16px',
             'backgroundColor': V[700],
         })
         for p in filtered
-    ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(auto-fill, minmax(280px, 1fr))', 'gap': '16px'})
+    ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(auto-fill, minmax(300px, 1fr))', 'gap': '12px'})
 
 
 # ─── PAGE: OBSERVATIONS ───────────────────────────────────────────────────────
