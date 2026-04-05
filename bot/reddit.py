@@ -52,7 +52,7 @@ def _is_meta_post(title):
     return False
 
 
-def _is_valid_post(data, seen_ids, video_only=False):
+def _is_valid_post(data, seen_ids, video_only=False, image_only=False):
     if data['id'] in seen_ids:
         return False
     if data.get('over_18'):
@@ -63,11 +63,13 @@ def _is_valid_post(data, seen_ids, video_only=False):
         return False
     hint = data.get('post_hint', '')
     if hint == 'hosted:video' and data.get('is_video'):
+        if image_only:
+            return False
         return bool(
             data.get('media', {}).get('reddit_video', {}).get('fallback_url')
         )
     if video_only:
-        return False  # only accept videos when flag is set
+        return False
     if hint == 'image':
         url = data.get('url', '')
         return (
@@ -77,7 +79,7 @@ def _is_valid_post(data, seen_ids, video_only=False):
     return False
 
 
-def get_meme(seen_ids, subreddit, known_entity_names=None, video_only=False):
+def get_meme(seen_ids, subreddit, known_entity_names=None, video_only=False, image_only=False):
     print(f"  browsing r/{subreddit}...")
     try:
         r = requests.get(
@@ -91,7 +93,7 @@ def get_meme(seen_ids, subreddit, known_entity_names=None, video_only=False):
         return None
 
     posts = r.json()['data']['children']
-    valid = [p['data'] for p in posts if _is_valid_post(p['data'], seen_ids, video_only=video_only)]
+    valid = [p['data'] for p in posts if _is_valid_post(p['data'], seen_ids, video_only=video_only, image_only=image_only)]
 
     print(f"  {len(valid)} valid posts found")
     if not valid:
@@ -115,7 +117,7 @@ def get_meme(seen_ids, subreddit, known_entity_names=None, video_only=False):
     return pick
 
 
-def find_meme(seen_ids, known_entity_names=None, video_only=False):
+def find_meme(seen_ids, known_entity_names=None, video_only=False, image_only=False):
     # Build weighted subreddit list: broad subs appear 3x, niche 1x
     weighted = (SUBREDDITS_BROAD * SUBREDDITS_BROAD_WEIGHT
                 + SUBREDDITS_NICHE * SUBREDDITS_NICHE_WEIGHT)
@@ -128,7 +130,7 @@ def find_meme(seen_ids, known_entity_names=None, video_only=False):
         seen_subs.add(subreddit)
         print(f"attempt {attempt}...")
         post = get_meme(seen_ids, subreddit, known_entity_names=known_entity_names,
-                        video_only=video_only)
+                        video_only=video_only, image_only=image_only)
         if post:
             return post, subreddit
     return None, None
@@ -137,7 +139,8 @@ def find_meme(seen_ids, known_entity_names=None, video_only=False):
 def download_image(url):
     r = requests.get(url, headers={'User-Agent': 'unit7bot/0.2'}, timeout=15)
     r.raise_for_status()
-    ext = url.split('.')[-1].split('?')[0]
+    raw_ext = url.split('.')[-1].split('?')[0]
+    ext = raw_ext if raw_ext in ('jpg', 'jpeg', 'png', 'gif', 'webp') else 'jpg'
     path = os.path.join(tempfile.gettempdir(), f'reddit_image.{ext}')
     with open(path, 'wb') as f:
         f.write(r.content)

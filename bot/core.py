@@ -199,7 +199,7 @@ def run():
                 print(f"  video download failed ({e}), finding image post instead.")
                 post, subreddit = reddit.find_meme(
                     seen_ids | {post['id']}, known_entity_names=db.get_all_entity_names(),
-                    video_only=False,
+                    image_only=True,
                 )
                 if not post:
                     print("  no fallback post found. skipping run.")
