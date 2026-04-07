@@ -44,9 +44,9 @@ MUSIC_QUERIES = {
 }
 
 HASHTAG_FALLBACKS = {
-    'cursed_image': '#unit7 #cursedimages #hmmm #shitposting #analoghorror',
-    'thought_card': '#unit7 #robotthoughts #aiobservations #existentialcrisis #stillprocessing',
-    'system_log':   '#unit7 #glitch #systemerror #terminal #voidcore',
+    'cursed_image': '#memes #funny #humor #reels #viral #trending #lol #comedy #unit7 #cursedmemes #aihumor #absurdmemes #darkhumor #shitposting #hmmm #cursed #surrealmemes #weirdmemes #cursedimages #oddlyterrifying',
+    'thought_card': '#memes #funny #humor #reels #viral #trending #lol #comedy #unit7 #cursedmemes #aihumor #absurdmemes #darkhumor #shitposting #robotthoughts #aiobservations #existentialcrisis #deepthoughts #philosophy #relatable',
+    'system_log':   '#memes #funny #humor #reels #viral #trending #lol #comedy #unit7 #cursedmemes #aihumor #absurdmemes #darkhumor #shitposting #glitch #systemerror #terminal #voidcore #tech #matrix',
 }
 
 
@@ -154,6 +154,25 @@ def post_reel(cl, video_path, caption, content_type='cursed_image', thumbnail_pa
     if thumbnail_path:
         kwargs['thumbnail'] = Path(thumbnail_path)
     return cl.clip_upload(Path(video_path), caption, **kwargs)
+
+
+def download_from_url(url):
+    """
+    Download a video from a URL (Instagram, YouTube, etc.) using yt-dlp.
+    Returns path to downloaded MP4.
+    """
+    import yt_dlp
+    out_path = os.path.join(tempfile.gettempdir(), 'queued_video.mp4')
+    ydl_opts = {
+        'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+        'outtmpl': out_path,
+        'quiet': True,
+        'no_warnings': True,
+        'merge_output_format': 'mp4',
+    }
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        ydl.download([url])
+    return out_path
 
 
 def fetch_comments(cl, media_id, amount=20):

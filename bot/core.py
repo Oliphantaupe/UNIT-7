@@ -150,6 +150,47 @@ def run_replies():
     print("--- reply run complete ---")
 
 
+def _run_queued_repost(cl, queued, personality):
+    """Handle a single item from the repost queue."""
+    source = queued['source']
+    source_type = queued['source_type']
+
+    print(f"  downloading queued {'file' if source_type == 'file' else 'url'}...")
+    if source_type == 'file':
+        raw_video_path = source
+    else:
+        raw_video_path = instagram.download_from_url(source)
+
+    print("  processing video reel...")
+    video_path = render.process_video_reel(raw_video_path)
+
+    print("  extracting frames for captioning...")
+    frames = render.extract_video_frames(raw_video_path, count=4)
+
+    print("  generating caption...")
+    caption = gemini.generate_caption_for_video(
+        post_title='repost', frames=frames, personality=personality
+    )
+    print(f"caption: {caption}")
+
+    print("  generating hashtags...")
+    hashtags = gemini.generate_hashtags(caption, content_type='cursed_image')
+
+    print("posting to instagram...")
+    post_id = f"repost_{int(time.time())}"
+    media = instagram.post_reel(cl, video_path, caption, skip_music=True)
+    media_id = str(media.pk)
+
+    instagram.post_hashtag_comment(cl, media_id, hashtags)
+    db.log_post(post_id, 'repost', caption, media_id=media_id)
+    db.queue_mark_done(queued['id'])
+    print(f"  repost done — media_id: {media_id}")
+
+    observation = gemini.extract_observation('repost', caption)
+    if observation:
+        db.log_observation(post_id, 'repost', observation)
+
+
 def run():
     print("--- UNIT-7 starting run ---")
     db.init_db()
@@ -164,6 +205,13 @@ def run():
     cl = instagram.get_client()
     print("checking comments...")
     handle_comment_replies(cl, personality)
+
+    # Check repost queue first — takes priority over Reddit content
+    queued = db.queue_next()
+    if queued:
+        print(f"  repost queue item found: [{queued['id']}] {queued['source']}")
+        _run_queued_repost(cl, queued, personality)
+        return
 
     content_type = random.choices(
         ['cursed_image', 'thought_card', 'system_log'],

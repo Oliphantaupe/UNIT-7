@@ -96,6 +96,15 @@ def init_db():
                 notes TEXT,
                 name_guess TEXT
             );
+
+            CREATE TABLE IF NOT EXISTS repost_queue (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source TEXT NOT NULL,
+                source_type TEXT NOT NULL DEFAULT 'url',
+                status TEXT NOT NULL DEFAULT 'pending',
+                added_at TEXT NOT NULL,
+                posted_at TEXT
+            );
         """)
         # Migration: add name_guess to existing DBs that predate this column
         try:
@@ -355,3 +364,31 @@ def get_corpus_neighbors(post_id, subreddit, limit=5):
         'titles': [r['title'] for r in rows],
         'subreddits': [r['subreddit'] for r in rows],
     }
+
+
+def queue_add(source, source_type='url'):
+    """Add a URL or file path to the repost queue."""
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO repost_queue (source, source_type, status, added_at) VALUES (?, ?, 'pending', ?)",
+            (source, source_type, datetime.utcnow().isoformat())
+        )
+    print(f"  queued: {source}")
+
+
+def queue_next():
+    """Return the next pending item from the repost queue, or None."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id, source, source_type FROM repost_queue WHERE status = 'pending' ORDER BY added_at ASC LIMIT 1"
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def queue_mark_done(item_id):
+    """Mark a queued item as posted."""
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE repost_queue SET status = 'done', posted_at = ? WHERE id = ?",
+            (datetime.utcnow().isoformat(), item_id)
+        )
