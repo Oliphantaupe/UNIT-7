@@ -367,8 +367,14 @@ def get_corpus_neighbors(post_id, subreddit, limit=5):
 
 
 def queue_add(source, source_type='url'):
-    """Add a URL or file path to the repost queue."""
+    """Add a URL or file path to the repost queue. Skips if already pending."""
     with get_conn() as conn:
+        existing = conn.execute(
+            "SELECT id FROM repost_queue WHERE source = ? AND status = 'pending'", (source,)
+        ).fetchone()
+        if existing:
+            print(f"  already in queue (id={existing['id']}): {source}")
+            return
         conn.execute(
             "INSERT INTO repost_queue (source, source_type, status, added_at) VALUES (?, ?, 'pending', ?)",
             (source, source_type, datetime.utcnow().isoformat())
