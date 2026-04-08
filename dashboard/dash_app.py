@@ -38,11 +38,23 @@ def _val(sql, params=(), default=0):
 
 
 def load_posts(limit=None):
-    sql = ("SELECT id, type, caption, description, subreddit, reddit_score, media_id, timestamp "
-           "FROM posts ORDER BY timestamp DESC")
-    if limit:
-        sql += f" LIMIT {limit}"
-    return _rows(sql)
+    suffix = f" LIMIT {limit}" if limit else ""
+    rows = _rows(
+        "SELECT id, type, caption, description, subreddit, reddit_score, media_id, timestamp "
+        f"FROM posts ORDER BY timestamp DESC{suffix}"
+    )
+    if not rows:
+        # description column may not exist yet — fall back and migrate
+        try:
+            with _conn() as conn:
+                conn.execute("ALTER TABLE posts ADD COLUMN description TEXT")
+        except Exception:
+            pass
+        rows = _rows(
+            "SELECT id, type, caption, NULL as description, subreddit, reddit_score, media_id, timestamp "
+            f"FROM posts ORDER BY timestamp DESC{suffix}"
+        )
+    return rows
 
 def load_observations():
     return _rows(
