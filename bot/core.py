@@ -174,8 +174,8 @@ def _run_queued_repost(cl, queued, personality):
     else:
         raw_video_path = instagram.download_from_url(source)
 
-    print("  processing video reel...")
-    video_path = render.process_video_reel(raw_video_path)
+    # Reposts are already native Instagram format — skip crop/resize/overlay
+    video_path = raw_video_path
 
     print("  extracting frames for captioning...")
     frames = render.extract_video_frames(raw_video_path, count=8)
