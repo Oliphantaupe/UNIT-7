@@ -129,6 +129,7 @@ def load_type_distribution():
         'cursed_image': '#4ecdc4',
         'thought_card':  '#86efac',
         'system_log':    '#c4b5fd',
+        'repost':        '#fb923c',
     }
     total = sum(r['count'] for r in rows) or 1
     return [
@@ -460,9 +461,9 @@ def card(children, style=None, border_color=None, hover=True, extra_class=''):
     return html.Div(children, className=cls, style=base)
 
 def type_badge(post_type):
-    cls_map = {'cursed_image': 'badge-cursed', 'thought_card': 'badge-thought', 'system_log': 'badge-syslog'}
-    label_map = {'cursed_image': 'IMG', 'thought_card': 'THT', 'system_log': 'SYS'}
-    return html.Span(label_map.get(post_type, '???'), className=cls_map.get(post_type, 'badge-syslog'))
+    cls_map = {'cursed_image': 'badge-cursed', 'thought_card': 'badge-thought', 'system_log': 'badge-syslog', 'repost': 'badge-repost'}
+    label_map = {'cursed_image': 'IMG', 'thought_card': 'THT', 'system_log': 'SYS', 'repost': 'RPT'}
+    return html.Span(label_map.get(post_type, post_type[:3].upper()), className=cls_map.get(post_type, 'badge-repost'))
 
 def stat_card(icon_el, label, value, sub=None, color=C['cyan'], trend=None):
     trend_el = html.Span(
@@ -685,7 +686,7 @@ def page_posts():
     ])
 
 def _render_post_filter_buttons(active):
-    items = [('ALL', 'All'), ('cursed_image', 'Cursed image'), ('thought_card', 'Thought card'), ('system_log', 'System log')]
+    items = [('ALL', 'All'), ('cursed_image', 'Cursed image'), ('repost', 'Repost'), ('thought_card', 'Thought card'), ('system_log', 'System log')]
     return html.Div([
         html.Button(label, id={'type': 'post-filter-btn', 'index': key}, n_clicks=0, style={
             'fontFamily': FONT, 'fontSize': '10px',

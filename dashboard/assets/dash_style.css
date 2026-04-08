@@ -75,6 +75,18 @@ body {
   border-radius: 4px;
 }
 
+.badge-repost {
+  background: rgba(251, 146, 60, 0.1);
+  color: #fb923c;
+  border: 1px solid rgba(251, 146, 60, 0.25);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
 /* ── Cursor blink ── */
 @keyframes blink {
   0%, 100% { opacity: 1; }
