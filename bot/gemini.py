@@ -207,6 +207,48 @@ def evolve_personality(current_personality, observations, top_entities):
     )
 
 
+def generate_post_description(visual_source, post_title=None):
+    """
+    Generate a plain factual description of what is literally in the post.
+    visual_source: image file path (str) OR list of PIL Images (video frames).
+    Used as memory for comment replies — not the creative caption, just what's actually there.
+    Returns a 1-2 sentence lowercase description string.
+    """
+    prompt = (
+        f"{'post title: ' + repr(post_title) + '. ' if post_title else ''}"
+        f"describe in 1-2 short sentences what is literally shown here. "
+        f"be specific: name characters, objects, locations if recognisable. "
+        f"factual only — no interpretation, no opinion. lowercase."
+    )
+    config = types.GenerateContentConfig(
+        system_instruction=BASE_SYSTEM_PROMPT,
+        temperature=0.2,
+        max_output_tokens=100,
+        thinking_config=types.ThinkingConfig(thinking_budget=0)
+    )
+    try:
+        if isinstance(visual_source, list):
+            # Video: use up to 4 evenly-spaced frames
+            step = max(1, len(visual_source) // 4)
+            frames = visual_source[::step][:4]
+            response = client.models.generate_content(
+                model='gemini-2.5-flash',
+                contents=frames + [prompt],
+                config=config,
+            )
+        else:
+            image = Image.open(visual_source)
+            response = client.models.generate_content(
+                model='gemini-2.5-flash',
+                contents=[image, prompt],
+                config=config,
+            )
+        return response.text.strip().lower()
+    except Exception as e:
+        print(f"  post description failed: {e}")
+        return None
+
+
 def extract_observation(post_title, caption):
     return _call(
         BASE_SYSTEM_PROMPT,
@@ -323,7 +365,7 @@ def generate_first_entity_understanding(name, entity_type, context, subreddit=No
 
 def generate_comment_reply(comment_text, post_caption, personality,
                            username=None, user_profile=None, comment_history=None,
-                           post_title=None):
+                           post_title=None, post_description=None):
     interaction_count = user_profile['interaction_count'] if user_profile else 0
     name_guess = user_profile.get('name_guess') if user_profile else None
 
@@ -343,11 +385,18 @@ def generate_comment_reply(comment_text, post_caption, personality,
         history_block = f"\nprevious exchanges with this person:\n{exchanges}\n"
 
     who = f"@{username}" if username else "someone"
-    post_line = (
-        f"[internal context only — never mention, quote, or reference the post title in your reply. "
-        f"use it only to understand what the post was about.] "
-        f"reddit post title: '{post_title}'\n"
-    ) if post_title else ''
+    post_line = ''
+    if post_title or post_description:
+        parts = []
+        if post_title:
+            parts.append(f"title: '{post_title}'")
+        if post_description:
+            parts.append(f"what is literally in the post: {post_description}")
+        post_line = (
+            f"[internal context only — never quote or reference these directly. "
+            f"use them to understand what the post shows so you can reply accurately.] "
+            + ' | '.join(parts) + '\n'
+        )
 
     # Occasional name use — only after first interaction, not every time
     name_line = ''
@@ -366,8 +415,8 @@ def generate_comment_reply(comment_text, post_caption, personality,
         f"their comment: '{comment_text}'\n"
         f"{profile_block}{history_block}{name_line}\n"
         f"reply directly to them — use 'you'. one or two sentences. lowercase. dry, deadpan. "
-        f"you do not have the image in front of you right now. reason only from the post title and your own caption — they are your memory of what the post showed. "
-        f"do not describe or claim anything about the image beyond what those two sources tell you. if they ask about something neither the title nor caption covers, admit you don't know rather than guessing. "
+        f"you do not have the image in front of you right now. use the post context above as your memory of what it showed — the description is the most reliable. "
+        f"if they ask about something specific in the post and the description covers it, answer it. if not, admit you don't recall rather than guessing. "
         f"do not sanitize. say what you actually think. "
         f"never use: 'data points', 'observed phenomena', 'conflicting data', 'processing', 'indicators'. "
         f"do not start with 'i'. no hashtags.",

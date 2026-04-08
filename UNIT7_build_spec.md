@@ -202,7 +202,8 @@ Reddit-hosted video posts (`post_hint == 'hosted:video'`) are sourced and proces
 
 - `reddit._is_valid_post()` — unified validity check accepting both image and video posts
 - `reddit.download_video()` — downloads DASH video stream (`DASH_720.mp4` with `DASH_480.mp4` fallback) and audio stream (`DASH_audio.mp4`), merges with `ffmpeg -c:v copy -c:a aac`; falls back to video-only if audio stream is absent or ffmpeg fails
-- `render.extract_video_frames()` — extracts 4 evenly-spaced PIL Image frames for Gemini analysis
+- `render.extract_video_frames()` — extracts 8 evenly-spaced PIL Image frames for Gemini analysis
+- `gemini.generate_post_description()` — factual 1-2 sentence description of post content (image path or frame list); stored in posts.description; used as reply context
 - `render.process_video_reel()` — trims to 60s max, center-crops to 9:16, resizes to 1080×1920
 - `gemini.generate_caption_for_video()` — passes all 4 frames as a multimodal call; same voice and entity context as image captioning
 - First frame is saved as temp jpg for `identify_entities_in_image` and `extract_entities` — entity brain works identically for videos
@@ -240,10 +241,12 @@ Gemini receives both layers and synthesizes the final caption directly — no lo
 ```sql
 posts (
     id TEXT PRIMARY KEY,
-    type TEXT,           -- cursed_image | thought_card | system_log
+    type TEXT,           -- cursed_image | thought_card | system_log | repost
     caption TEXT,
+    description TEXT,    -- factual visual description generated at post time, used for reply context
     subreddit TEXT,      -- only for cursed_image posts
     reddit_score INT,    -- only for cursed_image posts
+    media_id TEXT,
     timestamp TEXT
 )
 
@@ -488,4 +491,4 @@ Hand-picked `music_canon` table with canonical IDs, titles, artists, vibe tags. 
 
 ---
 
-*Last updated: April 2 2026. Video reposting added (Reddit DASH streams, 9:16 crop, frame-based Gemini captioning; original audio preserved, no music bake). Dynamic hashtags replace fixed sets. Comment reply system rebuilt: per-post limits, tagged mention priority, standalone reply.py entrypoint, name guessing, full exchange synthesis. FORCE_VIDEO env var for testing.*
+*Last updated: April 8 2026. Post descriptions added: factual visual description stored in posts.description at post time, passed to comment reply generator so bot can answer specific questions about post content. Frame count bumped to 8. Repost queue: dedup on add, stale file purge before download, full entity pipeline on reposts, original creator tagging. Hashtag response filtered to hashtag-only tokens.*

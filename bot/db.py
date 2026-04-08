@@ -20,6 +20,7 @@ def init_db():
                 id TEXT PRIMARY KEY,
                 type TEXT NOT NULL,
                 caption TEXT,
+                description TEXT,
                 subreddit TEXT,
                 reddit_score INTEGER,
                 media_id TEXT,
@@ -106,11 +107,15 @@ def init_db():
                 posted_at TEXT
             );
         """)
-        # Migration: add name_guess to existing DBs that predate this column
+        # Migrations for existing DBs
         try:
             conn.execute("ALTER TABLE user_profiles ADD COLUMN name_guess TEXT")
         except Exception:
-            pass  # column already exists
+            pass
+        try:
+            conn.execute("ALTER TABLE posts ADD COLUMN description TEXT")
+        except Exception:
+            pass
 
 
 def get_seen_ids():
@@ -119,12 +124,12 @@ def get_seen_ids():
     return {r['post_id'] for r in rows}
 
 
-def log_post(post_id, post_type, caption, subreddit=None, reddit_score=None, media_id=None):
+def log_post(post_id, post_type, caption, subreddit=None, reddit_score=None, media_id=None, description=None):
     with get_conn() as conn:
         conn.execute(
-            "INSERT OR IGNORE INTO posts (id, type, caption, subreddit, reddit_score, media_id, timestamp) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (post_id, post_type, caption, subreddit, reddit_score, media_id, datetime.utcnow().isoformat())
+            "INSERT OR IGNORE INTO posts (id, type, caption, description, subreddit, reddit_score, media_id, timestamp) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (post_id, post_type, caption, description, subreddit, reddit_score, media_id, datetime.utcnow().isoformat())
         )
         conn.execute(
             "INSERT OR IGNORE INTO seen_ids (post_id, timestamp) VALUES (?, ?)",
@@ -270,7 +275,7 @@ def get_recent_posts(limit=10):
     """Return recent posts that have a media_id (i.e. were posted to Instagram)."""
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT p.id as post_id, p.media_id, p.caption, "
+            "SELECT p.id as post_id, p.media_id, p.caption, p.description, "
             "  (SELECT o.post_title FROM observations o WHERE o.post_id = p.id LIMIT 1) as post_title "
             "FROM posts p "
             "WHERE p.media_id IS NOT NULL ORDER BY p.timestamp DESC LIMIT ?",

@@ -43,6 +43,7 @@ def _do_reply(cl, post, comment, personality, replied_ids):
         user_profile=profile,
         comment_history=history if history else None,
         post_title=post.get('post_title'),
+        post_description=post.get('description'),
     )
     if not reply:
         return False
@@ -236,7 +237,11 @@ def _run_queued_repost(cl, queued, personality):
     media_id = str(media.pk)
 
     instagram.post_hashtag_comment(cl, media_id, hashtags)
-    db.log_post(post_id, 'repost', caption, media_id=media_id)
+
+    print("  generating post description...")
+    post_description = gemini.generate_post_description(frames, post_title=post_title)
+
+    db.log_post(post_id, 'repost', caption, media_id=media_id, description=post_description)
     db.queue_mark_done(queued['id'])
     print(f"  repost done — media_id: {media_id}")
 
@@ -451,11 +456,20 @@ def run():
 
     instagram.post_hashtag_comment(cl, media_id, hashtags)
 
+    # Generate factual post description for reply context
+    print("  generating post description...")
+    if content_type == 'cursed_image':
+        desc_source = frames if is_video else image_path
+        post_description = gemini.generate_post_description(desc_source, post_title=post_title)
+    else:
+        post_description = gemini.generate_post_description(image_path)
+
     db.log_post(
         post_id, content_type, caption,
         subreddit=subreddit if content_type == 'cursed_image' else None,
         reddit_score=reddit_score if content_type == 'cursed_image' else None,
-        media_id=media_id
+        media_id=media_id,
+        description=post_description,
     )
     print(f"posted. media_id: {media_id}")
 

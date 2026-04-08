@@ -38,7 +38,7 @@ def _val(sql, params=(), default=0):
 
 
 def load_posts(limit=None):
-    sql = ("SELECT id, type, caption, subreddit, reddit_score, media_id, timestamp "
+    sql = ("SELECT id, type, caption, description, subreddit, reddit_score, media_id, timestamp "
            "FROM posts ORDER BY timestamp DESC")
     if limit:
         sql += f" LIMIT {limit}"
@@ -691,6 +691,7 @@ def _render_posts_grid(filter_type, search):
         p for p in posts
         if (filter_type == 'ALL' or p['type'] == filter_type)
         and (not search or search.lower() in (p['caption'] or '').lower()
+             or search.lower() in (p.get('description') or '').lower()
              or (p.get('subreddit') and search.lower() in p['subreddit'].lower()))
     ]
     if not filtered:
@@ -723,7 +724,12 @@ def _render_posts_grid(filter_type, search):
                     'fontSize': '13px', 'color': S[300], 'lineHeight': '1.6',
                     'marginTop': '10px',
                 }),
-            ], style={'flex': '1', 'marginBottom': '12px'}),
+            ], style={'marginBottom': '8px'}),
+            # Description (factual visual context)
+            html.Div([
+                html.Span('what it shows: ', style={'fontSize': '10px', 'color': S[600], 'fontFamily': FONT_MONO}),
+                html.Span(p['description'] or '—', style={'fontSize': '10px', 'color': S[500], 'fontStyle': 'italic'}),
+            ], style={'flex': '1', 'marginBottom': '12px'}) if p.get('description') else html.Div(style={'flex': '1', 'marginBottom': '12px'}),
             # Meta — always at bottom
             html.Div([
                 html.Div(style={'height': '1px', 'backgroundColor': BORDER, 'marginBottom': '10px'}),
