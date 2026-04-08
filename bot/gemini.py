@@ -457,7 +457,8 @@ def generate_hashtags(caption, content_type, subreddit=None, entity_names=None):
             max_tokens=80,
             temperature=0.8
         )
-        specific = result.strip()
+        tokens = [t for t in result.strip().split() if t.startswith('#')]
+        specific = ' '.join(tokens[:6]) if tokens else '#hmmm #cursed #surrealmemes #weirdmemes'
     except Exception:
         specific = '#hmmm #cursed #surrealmemes #weirdmemes'
 
