@@ -155,6 +155,18 @@ def _run_queued_repost(cl, queued, personality):
     source = queued['source']
     source_type = queued['source_type']
 
+    # Try to get original creator username from Instagram URL
+    original_creator = None
+    if source_type == 'url' and 'instagram.com' in source:
+        try:
+            shortcode = source.split('/reel/')[-1].split('/')[0].split('?')[0]
+            media_id_from_url = cl.media_pk_from_code(shortcode)
+            media_info = cl.media_info(media_id_from_url)
+            original_creator = media_info.user.username
+            print(f"  original creator: @{original_creator}")
+        except Exception as e:
+            print(f"  could not get original creator: {e}")
+
     print(f"  downloading queued {'file' if source_type == 'file' else 'url'}...")
     if source_type == 'file':
         raw_video_path = source
@@ -165,16 +177,55 @@ def _run_queued_repost(cl, queued, personality):
     video_path = render.process_video_reel(raw_video_path)
 
     print("  extracting frames for captioning...")
-    frames = render.extract_video_frames(raw_video_path, count=4)
+    frames = render.extract_video_frames(raw_video_path, count=8)
+
+    # Save first frame for entity identification
+    import tempfile as _tf
+    _frame_tmp = _tf.NamedTemporaryFile(suffix='.jpg', delete=False)
+    frames[0].save(_frame_tmp.name)
+    frame_tmp_path = _frame_tmp.name
+    _frame_tmp.close()
+
+    # Entity identification before caption generation
+    post_title = f'repost by @{original_creator}' if original_creator else 'repost'
+    visual_entity_names = gemini.identify_entities_in_image(post_title, frame_tmp_path)
+    if visual_entity_names:
+        print(f"  visual entities identified: {visual_entity_names}")
+
+    known_entities = []
+    known_names = set()
+    for name in visual_entity_names:
+        existing = db.get_entity(name)
+        if existing:
+            e = dict(existing)
+            if e.get('encounter_count', 0) > 2:
+                e['recent_encounters'] = db.get_entity_encounters(e['id'], limit=3)
+            known_entities.append(e)
+        else:
+            understanding = gemini.generate_first_entity_understanding(
+                name, 'thing', f'visually identified in repost', subreddit=None
+            )
+            db.upsert_entity(name, 'thing', f"repost_{int(time.time())}", understanding or name)
+            row = db.get_entity(name)
+            if row:
+                known_entities.append(dict(row))
+            print(f"  new entity from visual: {name}")
+        known_names.add(name)
 
     print("  generating caption...")
     caption = gemini.generate_caption_for_video(
-        post_title='repost', frames=frames, personality=personality
+        post_title=post_title, frames=frames, personality=personality,
+        entity_context=known_entities or None,
     )
+    if original_creator:
+        caption = f"{caption}\n\nvia @{original_creator}"
     print(f"caption: {caption}")
 
     print("  generating hashtags...")
-    hashtags = gemini.generate_hashtags(caption, content_type='cursed_image')
+    hashtags = gemini.generate_hashtags(
+        caption, content_type='cursed_image',
+        entity_names=list(known_names) if known_names else None,
+    )
 
     thumbnail_path = render.make_thumbnail('cursed_image')
 
@@ -189,9 +240,33 @@ def _run_queued_repost(cl, queued, personality):
     db.queue_mark_done(queued['id'])
     print(f"  repost done — media_id: {media_id}")
 
-    observation = gemini.extract_observation('repost', caption)
+    observation = gemini.extract_observation(post_title, caption)
     if observation:
-        db.log_observation(post_id, 'repost', observation)
+        db.log_observation(post_id, post_title, observation)
+
+    # Entity brain — same as regular cursed_image posts
+    print("  extracting entities...")
+    entities = gemini.extract_entities(post_title, frame_tmp_path, caption)
+    for ent in entities:
+        name = ent.get('name', '').strip().lower()
+        etype = ent.get('type', 'thing')
+        context = ent.get('context', '')
+        if not name or not context:
+            continue
+        existing = db.get_entity(name)
+        if existing:
+            updated = gemini.update_entity_understanding(
+                name, existing['unit7_understanding'], context
+            )
+            entity_id = db.upsert_entity(name, etype, post_id, updated)
+            print(f"  entity updated: {name} (seen {existing['encounter_count'] + 1}x)")
+        else:
+            understanding = gemini.generate_first_entity_understanding(
+                name, etype, context, subreddit=None
+            )
+            entity_id = db.upsert_entity(name, etype, post_id, understanding or context)
+            print(f"  entity logged: {name} ({etype})")
+        db.log_entity_encounter(entity_id, post_id, context)
 
 
 def run():
@@ -264,7 +339,7 @@ def run():
                 else:
                     image_path = reddit.download_image(post['url'])
             if is_video:
-                frames = render.extract_video_frames(raw_video_path, count=4)
+                frames = render.extract_video_frames(raw_video_path, count=8)
             # Save first frame as temp jpg for entity identification (same path as identify_entities_in_image)
             import tempfile as _tf
             _frame_tmp = _tf.NamedTemporaryFile(suffix='.jpg', delete=False)

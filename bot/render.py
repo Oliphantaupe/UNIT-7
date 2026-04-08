@@ -165,7 +165,7 @@ def _composite_overlay(img: Image.Image, post_title=None) -> Image.Image:
     return Image.alpha_composite(base, overlay).convert('RGB')
 
 
-def extract_video_frames(video_path, count=4):
+def extract_video_frames(video_path, count=8):
     """
     Extract `count` evenly-spaced frames from a video as PIL Images.
     Used to pass representative frames to Gemini for video captioning.
