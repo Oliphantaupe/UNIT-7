@@ -163,6 +163,8 @@ def download_from_url(url):
     """
     import yt_dlp
     out_path = os.path.join(tempfile.gettempdir(), 'queued_video.mp4')
+    if os.path.exists(out_path):
+        os.remove(out_path)
     ydl_opts = {
         'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
         'outtmpl': out_path,
