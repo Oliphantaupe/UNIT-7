@@ -176,9 +176,12 @@ def _run_queued_repost(cl, queued, personality):
     print("  generating hashtags...")
     hashtags = gemini.generate_hashtags(caption, content_type='cursed_image')
 
+    thumbnail_path = render.make_thumbnail('cursed_image')
+
     print("posting to instagram...")
     post_id = f"repost_{int(time.time())}"
-    media = instagram.post_reel(cl, video_path, caption, skip_music=True)
+    media = instagram.post_reel(cl, video_path, caption, skip_music=True,
+                                thumbnail_path=thumbnail_path)
     media_id = str(media.pk)
 
     instagram.post_hashtag_comment(cl, media_id, hashtags)
