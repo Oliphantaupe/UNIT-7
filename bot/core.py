@@ -312,10 +312,17 @@ def run():
         print("  FORCE_VIDEO: overriding content type to cursed_image")
 
     if content_type == 'cursed_image':
+        # Try video-only first; fall back to any post type if nothing found
         post, subreddit = reddit.find_meme(
             seen_ids, known_entity_names=db.get_all_entity_names(),
-            video_only=FORCE_VIDEO,
+            video_only=True,
         )
+        if not post:
+            print("  no video posts found, falling back to any post type...")
+            post, subreddit = reddit.find_meme(
+                seen_ids, known_entity_names=db.get_all_entity_names(),
+                video_only=False,
+            )
         if not post:
             print("exhausted all subreddits, no valid meme found. skipping run.")
             return
