@@ -28,6 +28,14 @@ SUBREDDITS_NICHE = [
 SUBREDDITS_BROAD_WEIGHT = 3
 SUBREDDITS_NICHE_WEIGHT = 1
 
+# Subreddits known to produce video content — searched first on video_only runs
+VIDEO_SUBREDDITS = [
+    'shitposting', 'okbuddyretard', 'cursedmemes', 'hmmm',
+    'surrealmemes', 'nukedmemes', 'deepfriedmemes', 'oddlyterrifying',
+    'analog_horror', 'backrooms', 'thomasthetankengine', 'imsorryjon',
+    'meirl', 'me_irl', 'SCP',
+]
+
 BLOCKED_DOMAINS = [
     'alamy.com', 'gettyimages.com', 'shutterstock.com',
     'istockphoto.com', 'dreamstime.com', 'stockphoto.com',
@@ -118,10 +126,17 @@ def get_meme(seen_ids, subreddit, known_entity_names=None, video_only=False, ima
 
 
 def find_meme(seen_ids, known_entity_names=None, video_only=False, image_only=False):
-    # Build weighted subreddit list: broad subs appear 3x, niche 1x
-    weighted = (SUBREDDITS_BROAD * SUBREDDITS_BROAD_WEIGHT
-                + SUBREDDITS_NICHE * SUBREDDITS_NICHE_WEIGHT)
-    shuffled = random.sample(weighted, len(weighted))
+    if video_only:
+        # Video-priority order: known video subs first, then the rest
+        remaining = [s for s in (SUBREDDITS_BROAD + SUBREDDITS_NICHE)
+                     if s not in VIDEO_SUBREDDITS]
+        shuffled = random.sample(VIDEO_SUBREDDITS, len(VIDEO_SUBREDDITS)) + \
+                   random.sample(remaining, len(remaining))
+    else:
+        # Standard weighted shuffle
+        weighted = (SUBREDDITS_BROAD * SUBREDDITS_BROAD_WEIGHT
+                    + SUBREDDITS_NICHE * SUBREDDITS_NICHE_WEIGHT)
+        shuffled = random.sample(weighted, len(weighted))
 
     seen_subs = set()
     for attempt, subreddit in enumerate(shuffled, 1):

@@ -348,11 +348,9 @@ def run():
                     except Exception as e2:
                         print(f"  fallback video also failed ({e2}), skipping run.")
                         return
-                else:
-                    image_path = reddit.download_image(post['url'])
-            if is_video:
-                frames = render.extract_video_frames(raw_video_path, count=8)
-            # Save first frame as temp jpg for entity identification (same path as identify_entities_in_image)
+
+        if is_video:
+            frames = render.extract_video_frames(raw_video_path, count=8)
             import tempfile as _tf
             _frame_tmp = _tf.NamedTemporaryFile(suffix='.jpg', delete=False)
             frames[0].save(_frame_tmp.name)
