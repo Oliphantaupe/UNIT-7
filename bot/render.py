@@ -168,16 +168,37 @@ def _composite_overlay(img: Image.Image, post_title=None) -> Image.Image:
 def extract_video_frames(video_path, count=8):
     """
     Extract `count` evenly-spaced frames from a video as PIL Images.
-    Used to pass representative frames to Gemini for video captioning.
+    Uses ffmpeg directly — more reliable than moviepy on Windows.
     """
-    clip = VideoFileClip(video_path)
-    duration = clip.duration
+    import subprocess
+
+    # Get duration via ffprobe
+    probe = subprocess.run(
+        ['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+         '-of', 'default=noprint_wrappers=1:nokey=1', video_path],
+        capture_output=True, text=True
+    )
+    try:
+        duration = float(probe.stdout.strip())
+    except Exception:
+        duration = 10.0
+
     frames = []
     for i in range(count):
-        t = min(duration * i / max(count - 1, 1), duration - 0.05)
-        frame = clip.get_frame(t)
-        frames.append(Image.fromarray(frame.astype('uint8')))
-    clip.close()
+        t = duration * i / max(count - 1, 1)
+        t = min(t, duration - 0.1)
+        frame_path = os.path.join(tempfile.gettempdir(), f'unit7_frame_{i}.jpg')
+        subprocess.run(
+            ['ffmpeg', '-y', '-ss', str(t), '-i', video_path,
+             '-vframes', '1', '-q:v', '2', frame_path],
+            capture_output=True
+        )
+        if os.path.exists(frame_path) and os.path.getsize(frame_path) > 0:
+            frames.append(Image.open(frame_path).copy())
+
+    if not frames:
+        raise RuntimeError(f"ffmpeg could not extract any frames from {video_path}")
+
     return frames
 
 
