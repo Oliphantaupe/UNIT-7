@@ -162,21 +162,24 @@ def download_image(url):
 
 def download_video(post):
     """
-    Download a Reddit-hosted video post using yt-dlp.
-    Handles DASH video+audio merging automatically.
-    Returns path to merged MP4.
+    Download a Reddit-hosted video post using yt-dlp, then re-encode to
+    h264/aac mp4 so moviepy can reliably read it regardless of source codec.
+    Returns path to final MP4.
     """
+    import subprocess
     import yt_dlp
     post_url = f"https://www.reddit.com{post['permalink']}"
-    out_path = os.path.join(tempfile.gettempdir(), 'reddit_video.mp4')
+    tmp = tempfile.gettempdir()
+    raw_path = os.path.join(tmp, 'reddit_video_raw.mp4')
+    final_path = os.path.join(tmp, 'reddit_video.mp4')
 
-    # Remove stale file so yt-dlp doesn't skip download
-    if os.path.exists(out_path):
-        os.remove(out_path)
+    for p in (raw_path, final_path):
+        if os.path.exists(p):
+            os.remove(p)
 
     ydl_opts = {
-        'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
-        'outtmpl': out_path,
+        'format': 'bestvideo+bestaudio/best',
+        'outtmpl': raw_path,
         'quiet': True,
         'no_warnings': True,
         'merge_output_format': 'mp4',
@@ -184,7 +187,18 @@ def download_video(post):
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         ydl.download([post_url])
 
-    if not os.path.exists(out_path):
-        raise RuntimeError(f"yt-dlp produced no output for {post_url}")
+    if not os.path.exists(raw_path) or os.path.getsize(raw_path) < 10_000:
+        raise RuntimeError(f"yt-dlp produced no usable output for {post_url}")
 
-    return out_path
+    # Re-encode to h264/aac so moviepy always gets a compatible file
+    result = subprocess.run(
+        ['ffmpeg', '-y', '-i', raw_path,
+         '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23',
+         '-c:a', 'aac', '-b:a', '128k',
+         final_path],
+        capture_output=True, timeout=120
+    )
+    if result.returncode != 0 or not os.path.exists(final_path):
+        raise RuntimeError(f"ffmpeg re-encode failed: {result.stderr.decode()[:200]}")
+
+    return final_path
