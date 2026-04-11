@@ -1,7 +1,5 @@
 import os
-import re
 import random
-import subprocess
 import tempfile
 import time
 import requests
@@ -164,53 +162,29 @@ def download_image(url):
 
 def download_video(post):
     """
-    Download a Reddit-hosted video post. Returns path to merged MP4.
-    DASH streams: video-only at fallback_url, audio at same base /DASH_audio.mp4.
-    Falls back to video-only if audio stream is unavailable or ffmpeg is missing.
+    Download a Reddit-hosted video post using yt-dlp.
+    Handles DASH video+audio merging automatically.
+    Returns path to merged MP4.
     """
-    fallback_url = post['media']['reddit_video']['fallback_url']
-    # Base: https://v.redd.it/{id}/
-    match = re.match(r'(https://v\.redd\.it/[^/]+/)', fallback_url)
-    if not match:
-        raise ValueError(f"Cannot parse Reddit video base URL: {fallback_url}")
-    base = match.group(1)
+    import yt_dlp
+    post_url = f"https://www.reddit.com{post['permalink']}"
+    out_path = os.path.join(tempfile.gettempdir(), 'reddit_video.mp4')
 
-    headers = {'User-Agent': 'unit7bot/0.2'}
-    tmp = tempfile.gettempdir()
-    video_path = os.path.join(tmp, 'reddit_video_raw.mp4')
-    audio_path = os.path.join(tmp, 'reddit_audio_raw.mp4')
-    merged_path = os.path.join(tmp, 'reddit_video_merged.mp4')
+    # Remove stale file so yt-dlp doesn't skip download
+    if os.path.exists(out_path):
+        os.remove(out_path)
 
-    # Download video stream
-    r = requests.get(base + 'DASH_720.mp4', headers=headers, timeout=60)
-    if not r.ok:
-        r = requests.get(base + 'DASH_480.mp4', headers=headers, timeout=60)
-    r.raise_for_status()
-    with open(video_path, 'wb') as f:
-        f.write(r.content)
+    ydl_opts = {
+        'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+        'outtmpl': out_path,
+        'quiet': True,
+        'no_warnings': True,
+        'merge_output_format': 'mp4',
+    }
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        ydl.download([post_url])
 
-    # Download audio stream (may not exist for silent videos)
-    has_audio = False
-    try:
-        ar = requests.get(base + 'DASH_audio.mp4', headers=headers, timeout=15)
-        if ar.ok:
-            with open(audio_path, 'wb') as f:
-                f.write(ar.content)
-            has_audio = True
-    except Exception:
-        pass
+    if not os.path.exists(out_path):
+        raise RuntimeError(f"yt-dlp produced no output for {post_url}")
 
-    # Merge with ffmpeg if audio is available
-    if has_audio:
-        try:
-            result = subprocess.run(
-                ['ffmpeg', '-y', '-i', video_path, '-i', audio_path,
-                 '-c:v', 'copy', '-c:a', 'aac', '-shortest', merged_path],
-                capture_output=True, timeout=60
-            )
-            if result.returncode == 0:
-                return merged_path
-        except Exception as e:
-            print(f"  ffmpeg merge failed: {e}")
-
-    return video_path
+    return out_path
