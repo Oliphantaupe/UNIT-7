@@ -279,7 +279,7 @@ URL_INPUT_STYLE = {
 ICON_WRAPPER = {
     'position': 'absolute', 'left': '10px', 'top': '50%',
     'transform': 'translateY(-50%)', 'pointerEvents': 'none',
-    'display': 'flex', 'alignItems': 'center',
+    'display': 'flex', 'alignItems': 'center', 'zIndex': '2',
 }
 
 CHART_LAYOUT = dict(
@@ -732,7 +732,7 @@ def page_posts():
         html.Div([
             html.Div(id='posts-buttons-row', children=_render_post_filter_buttons('ALL')),
             html.Div([
-                html.Div(icon_search(S[400], 15), style=ICON_WRAPPER),
+                html.Div(icon_search('#909090', 14), style=ICON_WRAPPER),
                 dcc.Input(id='posts-search', type='text',
                           placeholder='search captions, subreddits...',
                           debounce=True, style={**SEARCH_STYLE, 'width': '100%'}),
@@ -947,7 +947,7 @@ def page_entities():
                 html.Div(id='entities-sort-buttons', children=_render_entity_sort_buttons('encounter_count', True)),
             ], style={'display': 'flex', 'alignItems': 'center', 'gap': '8px', 'marginLeft': 'auto'}),
             html.Div([
-                html.Div(icon_search(S[400], 15), style=ICON_WRAPPER),
+                html.Div(icon_search('#909090', 14), style=ICON_WRAPPER),
                 dcc.Input(id='entities-search', type='text', placeholder='search entities...',
                           debounce=True, style={**SEARCH_STYLE, 'width': '220px'}),
             ], style={'position': 'relative'}),
@@ -1256,7 +1256,7 @@ def page_user_profiles():
                        style={'fontSize': '12px', 'color': S[500], 'marginTop': '4px'}),
             ]),
             html.Div([
-                html.Div(icon_search(S[400], 15), style=ICON_WRAPPER),
+                html.Div(icon_search('#909090', 14), style=ICON_WRAPPER),
                 dcc.Input(id='profiles-search', type='text', placeholder='search users...',
                           debounce=True, style={**SEARCH_STYLE, 'width': '220px'}),
             ], style={'position': 'relative'}),
@@ -1443,7 +1443,7 @@ def page_comments():
                        style={'fontSize': '12px', 'color': S[500], 'marginTop': '4px'}),
             ]),
             html.Div([
-                html.Div(icon_search(S[400], 15), style=ICON_WRAPPER),
+                html.Div(icon_search('#909090', 14), style=ICON_WRAPPER),
                 dcc.Input(id='comments-search', type='text', placeholder='search comments...',
                           debounce=True, style={**SEARCH_STYLE, 'width': '240px'}),
             ], style={'position': 'relative'}),
