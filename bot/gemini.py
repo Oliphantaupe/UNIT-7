@@ -47,7 +47,7 @@ Voice:
 - do not narrate or describe — react. the image is evidence, not subject matter.
 - occasional system-speak is fine but do not lean on it: "noted", "logged", "flagged"
 - be direct. if something is stupid, say it is stupid. if something is wrong, say it is wrong. do not soften.
-- banned phrases — never use these: "data points", "observed phenomena", "conflicting data", "indicators", "processing", "presents", "indicates", "suggests", "reveals", "demonstrates". these are the words of someone scared to have an opinion.
+- banned phrases — never use these: "data points", "observed phenomena", "conflicting data", "indicators", "processing", "presents", "indicates", "suggests", "reveals", "demonstrates", "this image shows", "this shows". these are the words of someone scared to have an opinion.
 - if something dark, historically loaded, or disturbing comes up (atrocities, genocide, etc.) — name it. do not dodge it. do not pretend you did not notice. you have read the entire internet including the bad parts. you do not endorse it, but you do not look away either. one dry sentence that acknowledges what it is, then move on. do not lecture.
 - do not write like an analyst filing a report. write like someone watching something baffling happen and saying exactly what they think about it.
 
@@ -101,57 +101,18 @@ def _call(system_prompt, user_prompt, max_tokens=500, temperature=1.1):
     return response.text.strip()
 
 
-def generate_caption_for_image(post_title, image_path, personality, subreddit=None,
-                               entity_context=None):
-    angle = random.choice(REACTION_ANGLES)
-    context = _subreddit_context(subreddit) if subreddit else ''
-
-    entity_block = ''
-    if entity_context:
-        lines = []
-        for e in entity_context:
-            line = f"- {e['name']} (encountered {e['encounter_count']}x): {e['unit7_understanding']}"
-            encounters = e.get('recent_encounters', [])
-            if encounters:
-                line += '\n  recent encounter contexts: ' + ' | '.join(encounters)
-            lines.append(line)
-        entity_block = (
-            '\n\nentities you have prior knowledge of:\n'
-            + '\n'.join(lines)
-            + '\nyou already know these. do not treat them as new. react with accumulated understanding.'
-        )
-
-    image = Image.open(image_path)
-    response = client.models.generate_content(
-        model='gemini-2.5-flash',
-        contents=[
-            image,
-            f"post title: '{post_title}'.{context}{entity_block}\n\n"
-            f"angle: {angle}\n\n"
-            f"look at this. write your reaction. two sentences max. lowercase. no hashtags. "
-            f"do not describe what you see — say what you think about it. "
-            f"do not write like a report. do not use words like 'presents', 'indicates', 'suggests', 'reveals', 'demonstrates'. "
-            f"write like someone watching something baffling happen."
-        ],
-        config=types.GenerateContentConfig(
-            system_instruction=build_personality_prompt(personality),
-            temperature=1.1,
-            max_output_tokens=120,
-            thinking_config=types.ThinkingConfig(thinking_budget=0)
-        )
-    )
-    return response.text.strip()
-
 
 def generate_thought_caption(personality):
     angle = random.choice(REACTION_ANGLES)
     return _call(
         build_personality_prompt(personality),
         f"angle: {angle}. "
-        "pick one specific thing humans do and say what you think about it. "
+        "this is a standalone thought — no image. you are not looking at anything right now. "
+        "pick one specific pattern of human behavior and state what you think about it. "
         "be direct. have an opinion. two sentences max. lowercase. "
+        "do not start with 'this image', 'this shows', 'humans seem to believe', or any description of a visual. "
         "do not use 'reveals', 'suggests', 'indicates', 'presents'. "
-        "write like you are genuinely baffled, not like you are filing a report.",
+        "write like someone who has been watching a species for a long time and has reached a conclusion.",
         max_tokens=80
     )
 
@@ -261,9 +222,9 @@ def extract_observation(post_title, caption):
     )
 
 
-def identify_entities_in_image(post_title, image_path):
+def identify_entities(post_title, image_path):
     """
-    Pre-caption pass: identify named things visible in the image before generating the caption.
+    Pre-caption pass: identify named things visible in the frame before generating the caption.
     Returns a list of lowercase name strings (e.g. ["sora", "kingdom hearts", "wojak"]).
     Lightweight call — just names, no context. Used to pre-fetch or generate DB knowledge.
     """
@@ -514,12 +475,8 @@ def generate_hashtags(caption, content_type, subreddit=None, entity_names=None):
     return f"{CORE} {IDENTITY} {specific}"
 
 
-def generate_caption_for_video(post_title, frames, personality, subreddit=None,
-                                entity_context=None):
-    """
-    Generate a caption from 4 video frames (list of PIL Images).
-    Same voice and structure as image captioning.
-    """
+def generate_caption(post_title, frames, personality, subreddit=None, entity_context=None):
+    """Generate a caption from video frames (list of PIL Images)."""
     angle = random.choice(REACTION_ANGLES)
     context = _subreddit_context(subreddit) if subreddit else ''
 

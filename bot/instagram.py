@@ -38,13 +38,13 @@ IG_PASSWORD = os.environ['IG_PASSWORD']
 SESSION_FILE = os.environ.get('IG_SESSION_FILE', 'credentials/instagram_session.json')
 
 MUSIC_QUERIES = {
-    'cursed_image': ['phonk', 'dark trap', 'drill', 'rage'],
-    'thought_card':  ['phonk', 'dark trap', 'drill', 'rage'],
-    'system_log':    ['phonk', 'dark trap', 'drill', 'rage'],
+    'reddit_video': ['phonk', 'dark trap', 'drill', 'rage'],
+    'thought_card': ['phonk', 'dark trap', 'drill', 'rage'],
+    'system_log':   ['phonk', 'dark trap', 'drill', 'rage'],
 }
 
 HASHTAG_FALLBACKS = {
-    'cursed_image': '#memes #funny #humor #reels #viral #trending #lol #comedy #unit7 #cursedmemes #aihumor #absurdmemes #darkhumor #shitposting #hmmm #cursed #surrealmemes #weirdmemes #cursedimages #oddlyterrifying',
+    'reddit_video': '#memes #funny #humor #reels #viral #trending #lol #comedy #unit7 #cursedmemes #aihumor #absurdmemes #darkhumor #shitposting #hmmm #cursed #surrealmemes #weirdmemes #cursedimages #oddlyterrifying',
     'thought_card': '#memes #funny #humor #reels #viral #trending #lol #comedy #unit7 #cursedmemes #aihumor #absurdmemes #darkhumor #shitposting #robotthoughts #aiobservations #existentialcrisis #deepthoughts #philosophy #relatable',
     'system_log':   '#memes #funny #humor #reels #viral #trending #lol #comedy #unit7 #cursedmemes #aihumor #absurdmemes #darkhumor #shitposting #glitch #systemerror #terminal #voidcore #tech #matrix',
 }
@@ -81,7 +81,7 @@ def get_music_track(cl, content_type):
     return None
 
 
-def post_reel(cl, video_path, caption, content_type='cursed_image', thumbnail_path=None, skip_music=False):
+def post_reel(cl, video_path, caption, content_type='reddit_video', thumbnail_path=None, skip_music=False):
     if skip_music:
         print("  posting video with original audio (no music overlay)...")
         kwargs = {}

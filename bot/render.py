@@ -113,9 +113,9 @@ def make_system_log(text):
 
 
 THUMBNAIL_LABELS = {
-    'thought_card': 'thought.',
-    'system_log':   'log.',
-    'cursed_image': 'observation.',
+    'thought_card':  'thought.',
+    'system_log':    'log.',
+    'reddit_video':  'observation.',
 }
 
 

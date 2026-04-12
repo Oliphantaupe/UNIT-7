@@ -151,24 +151,24 @@ main.py
         ├── db.get_recent_observations(12)         UNIT-7's rolling memory → injected into every prompt
         │
         ├── pick content type (weighted random)
-        │     cursed_image 55% / thought_card 25% / system_log 20%
+        │     reddit_video 75% / thought_card 15% / system_log 10%
         │
-        ├── if cursed_image:
-        │     reddit.find_meme(seen_ids)           shuffles all 28 subreddits until one yields a valid post
-        │     reddit.download_image(url)
+        ├── if reddit_video:
+        │     reddit.find_meme(seen_ids)           video subs first, then all others
+        │     reddit.download_video(post)          yt-dlp + ffmpeg re-encode to h264/aac
         │     db.get_entities_by_names(title_words) look up pre-seeded or accumulated entity knowledge
-        │     gemini.generate_caption_for_image()  multimodal: image + title + entities
+        │     gemini.generate_caption()            multimodal: 4 frames + title + entities
         │     → entity brain: extract, upsert, log encounters
         │
         ├── if thought_card:
         │     gemini.generate_thought_caption()
-        │     render.make_thought_card()           white Space Mono on black, blinking cursor
+        │     render.make_thought_card()           white IBM Plex Mono on black, blinking cursor
         │
         ├── if system_log:
         │     gemini.generate_system_log()         6 key:value lines, terminal format
         │     render.make_system_log()             white IBM Plex Mono on black, blinking cursor
         │
-        ├── render.make_reel()                     ImageClip → MP4, 6s, libx264
+        ├── render.make_reel() / process_video_reel()  thought/log: still → 6s MP4; reddit_video: crop/resize/overlay
         ├── instagram.get_client()                 loads session or logs in fresh
         ├── instagram.get_music_track()            search phonk/dark trap/drill/rage by content type
         ├── instagram.post_reel()                  cl.clip_upload() with clips_audio_metadata
@@ -196,17 +196,19 @@ At the start of each run, UNIT-7 fetches recent posts, finds unanswered comments
 - Bot never replies to its own comments; never replies to untagged reply threads (only top-level + tagged)
 - `run_replies()` in `core.py` — standalone reply-only function, no post triggered; exposed via `reply.py`
 
-### Video Reposting
+### Reddit Video (`reddit_video`)
 
-Reddit-hosted video posts (`post_hint == 'hosted:video'`) are sourced and processed alongside images:
+All Reddit content is video-only. No image posts are sourced.
 
-- `reddit._is_valid_post()` — unified validity check accepting both image and video posts
-- `reddit.download_video()` — downloads DASH video stream (`DASH_720.mp4` with `DASH_480.mp4` fallback) and audio stream (`DASH_audio.mp4`), merges with `ffmpeg -c:v copy -c:a aac`; falls back to video-only if audio stream is absent or ffmpeg fails
+- `reddit._is_valid_post()` — accepts only `post_hint == 'hosted:video'` posts
+- `reddit.find_meme()` — always uses video-priority subreddit order; no image fallback
+- `reddit.download_video()` — yt-dlp download + ffmpeg re-encode to h264/aac mp4
 - `render.extract_video_frames()` — extracts 8 evenly-spaced PIL Image frames for Gemini analysis
-- `gemini.generate_post_description()` — factual 1-2 sentence description of post content (image path or frame list); stored in posts.description; used as reply context
-- `render.process_video_reel()` — trims to 60s max, center-crops to 9:16, resizes to 1080×1920
-- `gemini.generate_caption_for_video()` — passes all 4 frames as a multimodal call; same voice and entity context as image captioning
-- First frame is saved as temp jpg for `identify_entities_in_image` and `extract_entities` — entity brain works identically for videos
+- `gemini.identify_entities()` — pre-caption entity identification from first frame
+- `gemini.generate_caption()` — passes 4 frames as multimodal call; voice + entity context
+- `gemini.generate_post_description()` — factual 1-2 sentence description; stored in posts.description; used as reply context
+- `render.process_video_reel()` — trims to 30s max, center-crops to 9:16, resizes to 1080×1920, overlays title bar
+- Reddit videos have their own audio — music baking is skipped (`skip_music=True`)
 
 ### Dynamic Hashtags
 
@@ -225,12 +227,12 @@ All reels have audio baked in at upload time:
 - Uploaded via `cl.clip_upload()` with correct nested `clips_audio_metadata` format
 - Do NOT use `clip_upload_as_reel_with_music()` — returns 500s
 
-### Hybrid Inference Pipeline (cursed_image only)
+### Hybrid Inference Pipeline (reddit_video only)
 
 UNIT-7's captions are not improvised from scratch. They are shaped by two layers of prior data:
 
 1. **Corpus RAG** — `corpus_neighbors` table exists (FAISS-indexed, 21,544 posts) but is **not used at caption time**. Corpus + embeddings are kept for the school analytics project (PySpark on Databricks). Removed from the bot's hot path — Gemini already knows the subreddits natively.
-2. **Entity memory** — Pre-seeded knowledge of ~203 common internet entities (people, memes, institutions, concepts) shaped by how UNIT-7's training communities (r/shitposting, r/okbuddyretard, etc.) perceive them. Accumulated live on every meme post encounter.
+2. **Entity memory** — Pre-seeded knowledge of ~203 common internet entities (people, memes, institutions, concepts) shaped by how UNIT-7's training communities (r/shitposting, r/okbuddyretard, etc.) perceive them. Accumulated live on every video post encounter.
 
 Gemini receives both layers and synthesizes the final caption directly — no local model involved.
 
@@ -241,7 +243,7 @@ Gemini receives both layers and synthesizes the final caption directly — no lo
 ```sql
 posts (
     id TEXT PRIMARY KEY,
-    type TEXT,           -- cursed_image | thought_card | system_log | repost
+    type TEXT,           -- reddit_video | thought_card | system_log | repost
     caption TEXT,
     description TEXT,    -- factual visual description generated at post time, used for reply context
     subreddit TEXT,      -- only for cursed_image posts
@@ -491,4 +493,4 @@ Hand-picked `music_canon` table with canonical IDs, titles, artists, vibe tags. 
 
 ---
 
-*Last updated: April 8 2026. Post descriptions added: factual visual description stored in posts.description at post time, passed to comment reply generator so bot can answer specific questions about post content. Frame count bumped to 8. Repost queue: dedup on add, stale file purge before download, full entity pipeline on reposts, original creator tagging. Hashtag response filtered to hashtag-only tokens.*
+*Last updated: April 12 2026. Reddit image posts removed — all Reddit content is now video-only (`reddit_video`). `cursed_image` content type replaced throughout. `generate_caption_for_image` deleted; `generate_caption_for_video` renamed to `generate_caption`; `identify_entities_in_image` renamed to `identify_entities`. `find_meme` always video-priority, no image fallback. `FORCE_VIDEO` env var removed. CONTENT_WEIGHTS updated to 75/15/10 (reddit_video/thought_card/system_log). thought_card prompt hardened against image-narrator drift.*

@@ -138,21 +138,11 @@ body {
 
 /* ── Inputs ── */
 input[type="text"] {
-  background-color: #1c1c1c;
-  border: 1px solid #2a2a2a;
-  border-radius: 6px;
-  color: #d4d4d4;
-  font-family: 'Inter', system-ui, sans-serif;
-  font-size: 12px;
   outline: none;
-  transition: border-color 150ms;
-}
-input[type="text"]:focus {
-  border-color: rgba(129, 140, 248, 0.4);
-  background-color: #222222;
+  box-sizing: border-box;
 }
 input[type="text"]::placeholder {
-  color: #525252;
+  color: #555555;
 }
 
 /* ── Buttons ── */

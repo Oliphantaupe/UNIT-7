@@ -87,6 +87,38 @@ def load_replied_comments():
         "FROM replied_comments ORDER BY timestamp DESC"
     )
 
+def load_queue():
+    return _rows(
+        "SELECT id, source, source_type, status, added_at, posted_at "
+        "FROM repost_queue ORDER BY added_at DESC"
+    )
+
+def queue_add_db(source, source_type='url'):
+    try:
+        with _conn() as conn:
+            existing = conn.execute(
+                "SELECT id FROM repost_queue WHERE source = ? AND status = 'pending'", (source,)
+            ).fetchone()
+            if existing:
+                return False, 'already in queue (pending)'
+            conn.execute(
+                "INSERT INTO repost_queue (source, source_type, status, added_at) VALUES (?, ?, 'pending', ?)",
+                (source, source_type, datetime.utcnow().isoformat())
+            )
+        return True, None
+    except Exception as e:
+        return False, str(e)
+
+def queue_remove_db(item_id):
+    try:
+        with _conn() as conn:
+            conn.execute(
+                "DELETE FROM repost_queue WHERE id = ? AND status = 'pending'", (item_id,)
+            )
+        return True
+    except Exception:
+        return False
+
 def load_activity_data(days=20):
     rows = _rows(
         "SELECT date(timestamp) as day, COUNT(*) as posts "
@@ -126,7 +158,7 @@ def load_type_distribution():
         "WHERE type != 'milestone' GROUP BY type ORDER BY count DESC"
     )
     color_map = {
-        'cursed_image': '#4ecdc4',
+        'reddit_video': '#4ecdc4',
         'thought_card':  '#86efac',
         'system_log':    '#c4b5fd',
         'repost':        '#fb923c',
@@ -223,6 +255,33 @@ BORDER2 = '#3a3a3a'
 FONT    = "'Inter', system-ui, -apple-system, sans-serif"
 FONT_MONO = "'JetBrains Mono', 'Fira Code', ui-monospace, monospace"
 
+SEARCH_STYLE = {
+    'backgroundColor': '#252525',
+    'color': '#e0e0e0',
+    'border': '1px solid #333333',
+    'borderRadius': '8px',
+    'fontFamily': FONT,
+    'fontSize': '12px',
+    'outline': 'none',
+    'padding': '8px 12px 8px 34px',
+}
+URL_INPUT_STYLE = {
+    'flex': '1', 'minWidth': '0',
+    'backgroundColor': '#252525',
+    'color': '#e0e0e0',
+    'border': '1px solid #333333',
+    'borderRadius': '8px',
+    'fontFamily': FONT_MONO,
+    'fontSize': '12px',
+    'outline': 'none',
+    'padding': '8px 14px',
+}
+ICON_WRAPPER = {
+    'position': 'absolute', 'left': '10px', 'top': '50%',
+    'transform': 'translateY(-50%)', 'pointerEvents': 'none',
+    'display': 'flex', 'alignItems': 'center',
+}
+
 CHART_LAYOUT = dict(
     paper_bgcolor='rgba(0,0,0,0)',
     plot_bgcolor='rgba(0,0,0,0)',
@@ -245,6 +304,7 @@ NAV_ITEMS = [
     ('personality',   'Personality',   'cpu'),
     ('user_profiles', 'User Profiles', 'user'),
     ('reply_log',     'Replies',       'message-square'),
+    ('queue',         'Queue',         'inbox'),
 ]
 
 
@@ -336,6 +396,11 @@ def icon_chevron_up(color, size=10):
 def icon_search(color, size=12):
     return _ico('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>', color, size)
 
+def icon_inbox(color, size=14):
+    return _ico('<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/>'
+                '<path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89'
+                'A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>', color, size)
+
 ICON_MAP = {
     'dashboard':     icon_dashboard,
     'file-text':     icon_file_text,
@@ -344,6 +409,7 @@ ICON_MAP = {
     'cpu':           icon_cpu,
     'user':          icon_user,
     'message-square':icon_message,
+    'inbox':         icon_inbox,
 }
 
 
@@ -461,8 +527,8 @@ def card(children, style=None, border_color=None, hover=True, extra_class=''):
     return html.Div(children, className=cls, style=base)
 
 def type_badge(post_type):
-    cls_map = {'cursed_image': 'badge-cursed', 'thought_card': 'badge-thought', 'system_log': 'badge-syslog', 'repost': 'badge-repost'}
-    label_map = {'cursed_image': 'IMG', 'thought_card': 'THT', 'system_log': 'SYS', 'repost': 'RPT'}
+    cls_map = {'reddit_video': 'badge-cursed', 'thought_card': 'badge-thought', 'system_log': 'badge-syslog', 'repost': 'badge-repost'}
+    label_map = {'reddit_video': 'VID', 'thought_card': 'THT', 'system_log': 'SYS', 'repost': 'RPT'}
     return html.Span(label_map.get(post_type, post_type[:3].upper()), className=cls_map.get(post_type, 'badge-repost'))
 
 def stat_card(icon_el, label, value, sub=None, color=C['cyan'], trend=None):
@@ -666,18 +732,11 @@ def page_posts():
         html.Div([
             html.Div(id='posts-buttons-row', children=_render_post_filter_buttons('ALL')),
             html.Div([
-                html.Div(icon_search(S[500]), style={
-                    'position': 'absolute', 'left': '10px', 'top': '50%',
-                    'transform': 'translateY(-50%)',
-                }),
+                html.Div(icon_search(S[400], 15), style=ICON_WRAPPER),
                 dcc.Input(id='posts-search', type='text',
                           placeholder='search captions, subreddits...',
-                          debounce=True,
-                          style={'width': '100%', 'padding': '6px 12px 6px 32px',
-                                 'backgroundColor': V[700], 'color': S[300],
-                                 'border': f'1px solid {BORDER}', 'borderRadius': '6px',
-                                 'fontFamily': FONT, 'fontSize': '11px', 'outline': 'none'}),
-            ], style={'position': 'relative', 'flex': '1', 'maxWidth': '320px', 'marginLeft': 'auto'}),
+                          debounce=True, style={**SEARCH_STYLE, 'width': '100%'}),
+            ], style={'position': 'relative', 'flex': '1', 'maxWidth': '420px', 'marginLeft': 'auto'}),
         ], style={'display': 'flex', 'alignItems': 'center', 'gap': '12px',
                   'flexWrap': 'wrap', 'marginBottom': '24px'}),
 
@@ -686,7 +745,7 @@ def page_posts():
     ])
 
 def _render_post_filter_buttons(active):
-    items = [('ALL', 'All'), ('cursed_image', 'Cursed image'), ('repost', 'Repost'), ('thought_card', 'Thought card'), ('system_log', 'System log')]
+    items = [('ALL', 'All'), ('reddit_video', 'Video'), ('repost', 'Repost'), ('thought_card', 'Thought card'), ('system_log', 'System log')]
     return html.Div([
         html.Button(label, id={'type': 'post-filter-btn', 'index': key}, n_clicks=0, style={
             'fontFamily': FONT, 'fontSize': '10px',
@@ -888,15 +947,9 @@ def page_entities():
                 html.Div(id='entities-sort-buttons', children=_render_entity_sort_buttons('encounter_count', True)),
             ], style={'display': 'flex', 'alignItems': 'center', 'gap': '8px', 'marginLeft': 'auto'}),
             html.Div([
-                html.Div(icon_search(S[500]), style={
-                    'position': 'absolute', 'left': '10px', 'top': '50%',
-                    'transform': 'translateY(-50%)',
-                }),
+                html.Div(icon_search(S[400], 15), style=ICON_WRAPPER),
                 dcc.Input(id='entities-search', type='text', placeholder='search entities...',
-                          debounce=True, style={'width': '176px', 'padding': '4px 10px 4px 30px',
-                                                'backgroundColor': V[700], 'color': S[300],
-                                                'border': f'1px solid {BORDER}', 'borderRadius': '6px',
-                                                'fontFamily': FONT, 'fontSize': '11px', 'outline': 'none'}),
+                          debounce=True, style={**SEARCH_STYLE, 'width': '220px'}),
             ], style={'position': 'relative'}),
         ], style={'display': 'flex', 'alignItems': 'center', 'gap': '8px',
                   'flexWrap': 'wrap', 'marginBottom': '16px'}),
@@ -1203,15 +1256,9 @@ def page_user_profiles():
                        style={'fontSize': '12px', 'color': S[500], 'marginTop': '4px'}),
             ]),
             html.Div([
-                html.Div(icon_search(S[500]), style={
-                    'position': 'absolute', 'left': '10px', 'top': '50%',
-                    'transform': 'translateY(-50%)',
-                }),
+                html.Div(icon_search(S[400], 15), style=ICON_WRAPPER),
                 dcc.Input(id='profiles-search', type='text', placeholder='search users...',
-                          debounce=True, style={'width': '176px', 'padding': '6px 10px 6px 30px',
-                                                'backgroundColor': V[700], 'color': S[300],
-                                                'border': f'1px solid {BORDER}', 'borderRadius': '6px',
-                                                'fontFamily': FONT, 'fontSize': '11px', 'outline': 'none'}),
+                          debounce=True, style={**SEARCH_STYLE, 'width': '220px'}),
             ], style={'position': 'relative'}),
         ], style={'display': 'flex', 'justifyContent': 'space-between',
                   'alignItems': 'flex-start', 'marginBottom': '24px'}),
@@ -1396,15 +1443,9 @@ def page_comments():
                        style={'fontSize': '12px', 'color': S[500], 'marginTop': '4px'}),
             ]),
             html.Div([
-                html.Div(icon_search(S[500]), style={
-                    'position': 'absolute', 'left': '10px', 'top': '50%',
-                    'transform': 'translateY(-50%)',
-                }),
+                html.Div(icon_search(S[400], 15), style=ICON_WRAPPER),
                 dcc.Input(id='comments-search', type='text', placeholder='search comments...',
-                          debounce=True, style={'width': '200px', 'padding': '6px 10px 6px 30px',
-                                                'backgroundColor': V[700], 'color': S[300],
-                                                'border': f'1px solid {BORDER}', 'borderRadius': '6px',
-                                                'fontFamily': FONT, 'fontSize': '11px', 'outline': 'none'}),
+                          debounce=True, style={**SEARCH_STYLE, 'width': '240px'}),
             ], style={'position': 'relative'}),
         ], style={'display': 'flex', 'justifyContent': 'space-between',
                   'alignItems': 'flex-start', 'marginBottom': '24px'}),
@@ -1540,6 +1581,194 @@ def _render_comments(search):
     return html.Div(items)
 
 
+# ─── PAGE: QUEUE ─────────────────────────────────────────────────────────────
+def _render_queue_list():
+    items = load_queue()
+    pending = [i for i in items if i['status'] == 'pending']
+    done    = [i for i in items if i['status'] == 'done']
+
+    def _row(item, removable=False):
+        is_pending = item['status'] == 'pending'
+        src = item['source']
+        label = (src[:72] + '…') if len(src) > 72 else src
+        ts = fmt_dt(item['added_at']) if is_pending else fmt_dt(item.get('posted_at') or item['added_at'])
+        ts_label = 'added' if is_pending else 'posted'
+        type_pill = html.Span(item['source_type'].upper(), style={
+            'fontSize': '9px', 'padding': '2px 6px', 'borderRadius': '3px',
+            'color': C['cyan'], 'backgroundColor': C['cyan'] + '18',
+            'border': f'1px solid {C["cyan"]}33', 'flexShrink': '0',
+        })
+        status_pill = html.Span(item['status'], style={
+            'fontSize': '9px', 'padding': '2px 6px', 'borderRadius': '3px',
+            'color': C['green'] if is_pending else S[600],
+            'backgroundColor': (C['green'] + '18') if is_pending else BORDER,
+            'border': f'1px solid {(C["green"] + "40") if is_pending else BORDER2}',
+            'flexShrink': '0',
+        })
+        remove_btn = html.Button('×', id={'type': 'queue-remove-btn', 'index': item['id']},
+            n_clicks=0, style={
+                'background': 'none', 'border': f'1px solid {BORDER2}',
+                'color': C['red'], 'borderRadius': '4px',
+                'cursor': 'pointer', 'fontSize': '14px', 'lineHeight': '1',
+                'padding': '2px 7px', 'flexShrink': '0',
+            }) if removable else html.Span('✓', style={'fontSize': '12px', 'color': S[600], 'flexShrink': '0'})
+
+        return html.Div([
+            html.Div([type_pill, status_pill], style={'display': 'flex', 'gap': '6px', 'alignItems': 'center'}),
+            html.P(label, style={
+                'fontSize': '11px', 'color': S[300] if is_pending else S[500],
+                'margin': '0', 'fontFamily': FONT_MONO, 'wordBreak': 'break-all', 'flex': '1',
+            }),
+            html.Div([
+                html.Span(f'{ts_label}: {ts}', style={'fontSize': '9px', 'color': S[600]}),
+                remove_btn,
+            ], style={'display': 'flex', 'flexDirection': 'column', 'alignItems': 'flex-end',
+                      'gap': '6px', 'flexShrink': '0'}),
+        ], style={
+            'display': 'flex', 'gap': '12px', 'alignItems': 'center',
+            'padding': '12px 16px',
+            'borderBottom': f'1px solid {BORDER}',
+            'backgroundColor': (C['cyan'] + '06') if is_pending else 'transparent',
+        })
+
+    sections = []
+
+    # Pending section
+    sections.append(html.Div([
+        html.Div([
+            html.Span(className='pulse-slow', style={
+                'display': 'inline-block', 'width': '7px', 'height': '7px',
+                'borderRadius': '50%', 'backgroundColor': C['green'],
+            }) if pending else html.Span(),
+            html.Span(f'Pending — {len(pending)} item{"s" if len(pending) != 1 else ""}',
+                      style={'fontSize': '11px', 'fontWeight': '600', 'color': S[300]}),
+        ], style={'display': 'flex', 'alignItems': 'center', 'gap': '8px',
+                  'padding': '10px 16px', 'borderBottom': f'1px solid {BORDER}',
+                  'backgroundColor': V[600]}),
+        html.Div([_row(i, removable=True) for i in pending]) if pending else html.P(
+            'queue is empty — nothing waiting to post',
+            style={'fontSize': '11px', 'color': S[600], 'padding': '20px 16px', 'margin': '0'}
+        ),
+    ], className='card-border', style={
+        'borderRadius': '8px', 'overflow': 'hidden',
+        'border': f'1px solid {C["green"] + "40" if pending else BORDER}',
+        'marginBottom': '16px',
+    }))
+
+    # Done section
+    if done:
+        sections.append(html.Div([
+            html.Div(
+                html.Span(f'Done — {len(done)} posted',
+                          style={'fontSize': '11px', 'fontWeight': '600', 'color': S[500]}),
+                style={'padding': '10px 16px', 'borderBottom': f'1px solid {BORDER}',
+                       'backgroundColor': V[600]},
+            ),
+            html.Div([_row(i, removable=False) for i in done]),
+        ], className='card-border', style={
+            'borderRadius': '8px', 'overflow': 'hidden', 'border': f'1px solid {BORDER}',
+        }))
+
+    return html.Div(sections)
+
+
+def _render_queue_type_buttons(active):
+    opts = [('url', 'URL'), ('file', 'File')]
+    btns = []
+    for val, label in opts:
+        is_active = val == active
+        btns.append(html.Button(label, id={'type': 'queue-type-btn', 'index': val}, n_clicks=0, style={
+            'fontFamily': FONT_MONO, 'fontSize': '10px',
+            'padding': '7px 12px', 'borderRadius': '6px', 'cursor': 'pointer',
+            'border': f'1px solid {C["cyan"] + "40" if is_active else BORDER2}',
+            'backgroundColor': C['cyan'] + '18' if is_active else 'transparent',
+            'color': C['cyan'] if is_active else S[500],
+            'transition': 'all 150ms', 'flexShrink': '0',
+        }))
+    return html.Div(btns, style={'display': 'flex', 'gap': '4px'})
+
+
+def page_queue():
+    items   = load_queue()
+    pending = sum(1 for i in items if i['status'] == 'pending')
+    done    = sum(1 for i in items if i['status'] == 'done')
+
+    return html.Div([
+        page_header('Queue', f'{pending} pending // {done} posted // manual repost queue'),
+
+        # Stats row
+        html.Div([
+            html.Div([
+                html.P(str(pending), style={
+                    'fontSize': '28px', 'fontWeight': '700', 'color': C['green'],
+                    'margin': '0 0 4px 0', 'lineHeight': '1',
+                }),
+                html.P('waiting to post', style={'fontSize': '10px', 'color': S[500], 'margin': '0'}),
+            ], className='card-border', style={
+                'borderRadius': '8px', 'padding': '16px',
+                'border': f'1px solid {C["green"] + "40" if pending else BORDER}',
+                'backgroundColor': V[700],
+            }),
+            html.Div([
+                html.P(str(done), style={
+                    'fontSize': '28px', 'fontWeight': '700', 'color': S[500],
+                    'margin': '0 0 4px 0', 'lineHeight': '1',
+                }),
+                html.P('already posted', style={'fontSize': '10px', 'color': S[500], 'margin': '0'}),
+            ], className='card-border', style={
+                'borderRadius': '8px', 'padding': '16px',
+                'border': f'1px solid {BORDER}', 'backgroundColor': V[700],
+            }),
+            html.Div([
+                html.P(str(len(items)), style={
+                    'fontSize': '28px', 'fontWeight': '700', 'color': S[400],
+                    'margin': '0 0 4px 0', 'lineHeight': '1',
+                }),
+                html.P('total queue entries', style={'fontSize': '10px', 'color': S[500], 'margin': '0'}),
+            ], className='card-border', style={
+                'borderRadius': '8px', 'padding': '16px',
+                'border': f'1px solid {BORDER}', 'backgroundColor': V[700],
+            }),
+        ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(3, 1fr)',
+                  'gap': '12px', 'marginBottom': '24px'}),
+
+        # Add to queue form
+        html.Div([
+            html.P('Add to queue', style={
+                'fontSize': '12px', 'fontWeight': '600', 'color': S[300],
+                'margin': '0 0 14px 0', 'letterSpacing': '0.02em',
+            }),
+            # Input row
+            html.Div([
+                dcc.Input(
+                    id='queue-url-input',
+                    type='text',
+                    placeholder='paste a url or enter a local file path…',
+                    debounce=False,
+                    style=URL_INPUT_STYLE),
+                # URL / File toggle
+                dcc.Store(id='queue-type-state', data='url'),
+                html.Div(id='queue-type-buttons', children=_render_queue_type_buttons('url')),
+                html.Button('+ add', id='queue-add-btn', n_clicks=0, style={
+                    'padding': '8px 18px', 'borderRadius': '6px', 'cursor': 'pointer',
+                    'backgroundColor': C['cyan'] + '18', 'color': C['cyan'],
+                    'border': f'1px solid {C["cyan"]}40',
+                    'fontFamily': FONT_MONO, 'fontSize': '11px', 'fontWeight': '600',
+                    'transition': 'all 150ms', 'flexShrink': '0', 'whiteSpace': 'nowrap',
+                }),
+            ], style={'display': 'flex', 'gap': '8px', 'alignItems': 'center'}),
+            # Status line
+            html.Div(id='queue-status-msg', style={'marginTop': '10px', 'minHeight': '16px'}),
+        ], className='card-border', style={
+            'borderRadius': '8px', 'padding': '20px', 'marginBottom': '24px',
+            'border': f'1px solid {BORDER}', 'backgroundColor': V[700],
+        }),
+
+        # Queue list
+        html.Div(id='queue-list', children=_render_queue_list()),
+    ])
+
+
 # ─── APP ──────────────────────────────────────────────────────────────────────
 app = dash.Dash(__name__, suppress_callback_exceptions=True)
 app.title = 'unit-7 — control panel'
@@ -1592,6 +1821,7 @@ def render_view(page):
         'personality':   page_personality,
         'user_profiles': page_user_profiles,
         'reply_log':     page_comments,
+        'queue':         page_queue,
     }
     return (
         pages.get(page, page_overview)(),
@@ -1689,6 +1919,62 @@ def update_profiles(search, selected):
 )
 def update_comments(search):
     return _render_comments(search or '')
+
+
+# Queue callbacks
+@app.callback(
+    [Output('queue-type-buttons', 'children'), Output('queue-type-state', 'data')],
+    Input({'type': 'queue-type-btn', 'index': dash.ALL}, 'n_clicks'),
+    State('queue-type-state', 'data'),
+    prevent_initial_call=True,
+)
+def update_queue_type(_, current):
+    ctx = callback_context
+    if not ctx.triggered:
+        return _render_queue_type_buttons(current), current
+    new_type = ctx.triggered_id['index']
+    return _render_queue_type_buttons(new_type), new_type
+
+
+@app.callback(
+    [Output('queue-list', 'children'), Output('queue-status-msg', 'children')],
+    [Input('queue-add-btn', 'n_clicks'),
+     Input({'type': 'queue-remove-btn', 'index': dash.ALL}, 'n_clicks')],
+    [State('queue-url-input', 'value'), State('queue-type-state', 'data')],
+    prevent_initial_call=True,
+)
+def update_queue(add_clicks, remove_clicks, url, source_type):
+    ctx = callback_context
+    if not ctx.triggered:
+        return _render_queue_list(), html.Span()
+
+    tid = ctx.triggered_id
+    status_el = html.Span()
+
+    if tid == 'queue-add-btn':
+        src = (url or '').strip()
+        if not src:
+            status_el = html.Span('enter a url or file path first',
+                                  style={'fontSize': '11px', 'color': C['red'],
+                                         'fontFamily': FONT_MONO})
+        else:
+            ok, err = queue_add_db(src, source_type or 'url')
+            if ok:
+                status_el = html.Span(
+                    f'> queued: {src[:64]}{"…" if len(src) > 64 else ""}',
+                    style={'fontSize': '11px', 'color': C['green'], 'fontFamily': FONT_MONO})
+            else:
+                status_el = html.Span(f'> error: {err}',
+                                      style={'fontSize': '11px', 'color': C['red'],
+                                             'fontFamily': FONT_MONO})
+
+    elif isinstance(tid, dict) and tid.get('type') == 'queue-remove-btn':
+        queue_remove_db(tid['index'])
+        status_el = html.Span('> item removed',
+                              style={'fontSize': '11px', 'color': C['orange'],
+                                     'fontFamily': FONT_MONO})
+
+    return _render_queue_list(), status_el
 
 
 if __name__ == '__main__':

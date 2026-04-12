@@ -22,21 +22,12 @@ SUBREDDITS_NICHE = [
     'thomasthetankengine', '19684',
 ]
 
-# Broad subs picked ~75% of the time, niche ~25%
-SUBREDDITS_BROAD_WEIGHT = 3
-SUBREDDITS_NICHE_WEIGHT = 1
-
-# Subreddits known to produce video content — searched first on video_only runs
+# Subreddits known to produce video content — searched first
 VIDEO_SUBREDDITS = [
     'shitposting', 'okbuddyretard', 'cursedmemes', 'hmmm',
     'surrealmemes', 'nukedmemes', 'deepfriedmemes', 'oddlyterrifying',
     'analog_horror', 'backrooms', 'thomasthetankengine', 'imsorryjon',
     'meirl', 'me_irl', 'SCP',
-]
-
-BLOCKED_DOMAINS = [
-    'alamy.com', 'gettyimages.com', 'shutterstock.com',
-    'istockphoto.com', 'dreamstime.com', 'stockphoto.com',
 ]
 
 DECAY_PENALTY = 5  # score points lost per hour of age
@@ -51,14 +42,10 @@ def _score(post):
 
 def _is_meta_post(title):
     """Filter posts that are about Reddit/subreddit culture rather than standalone content."""
-    title_lower = title.lower()
-    # Posts referencing subreddits by name are meta-commentary only Redditors understand
-    if 'r/' in title_lower:
-        return True
-    return False
+    return 'r/' in title.lower()
 
 
-def _is_valid_post(data, seen_ids, video_only=False, image_only=False):
+def _is_valid_post(data, seen_ids):
     if data['id'] in seen_ids:
         return False
     if data.get('over_18'):
@@ -67,25 +54,14 @@ def _is_valid_post(data, seen_ids, video_only=False, image_only=False):
         return False
     if _is_meta_post(data.get('title', '')):
         return False
-    hint = data.get('post_hint', '')
-    if hint == 'hosted:video' and data.get('is_video'):
-        if image_only:
-            return False
+    if data.get('post_hint') == 'hosted:video' and data.get('is_video'):
         return bool(
             data.get('media', {}).get('reddit_video', {}).get('fallback_url')
-        )
-    if video_only:
-        return False
-    if hint == 'image':
-        url = data.get('url', '')
-        return (
-            url.endswith(('.jpg', '.jpeg', '.png'))
-            and not any(domain in url for domain in BLOCKED_DOMAINS)
         )
     return False
 
 
-def get_meme(seen_ids, subreddit, known_entity_names=None, video_only=False, image_only=False):
+def get_meme(seen_ids, subreddit, known_entity_names=None):
     print(f"  browsing r/{subreddit}...")
     try:
         r = requests.get(
@@ -99,16 +75,14 @@ def get_meme(seen_ids, subreddit, known_entity_names=None, video_only=False, ima
         return None
 
     posts = r.json()['data']['children']
-    valid = [p['data'] for p in posts if _is_valid_post(p['data'], seen_ids, video_only=video_only, image_only=image_only)]
+    valid = [p['data'] for p in posts if _is_valid_post(p['data'], seen_ids)]
 
     print(f"  {len(valid)} valid posts found")
     if not valid:
         return None
 
-    # Base score
     def post_score(p):
         s = _score(p)
-        # Entity recognition boost: +15% per known entity found in the title
         if known_entity_names:
             padded = f' {p["title"].lower()} '
             hits = sum(1 for name in known_entity_names if f' {name} ' in padded)
@@ -123,18 +97,12 @@ def get_meme(seen_ids, subreddit, known_entity_names=None, video_only=False, ima
     return pick
 
 
-def find_meme(seen_ids, known_entity_names=None, video_only=False, image_only=False):
-    if video_only:
-        # Video-priority order: known video subs first, then the rest
-        remaining = [s for s in (SUBREDDITS_BROAD + SUBREDDITS_NICHE)
-                     if s not in VIDEO_SUBREDDITS]
-        shuffled = random.sample(VIDEO_SUBREDDITS, len(VIDEO_SUBREDDITS)) + \
-                   random.sample(remaining, len(remaining))
-    else:
-        # Standard weighted shuffle
-        weighted = (SUBREDDITS_BROAD * SUBREDDITS_BROAD_WEIGHT
-                    + SUBREDDITS_NICHE * SUBREDDITS_NICHE_WEIGHT)
-        shuffled = random.sample(weighted, len(weighted))
+def find_meme(seen_ids, known_entity_names=None):
+    """Search subreddits for a video post. Video subs are tried first."""
+    remaining = [s for s in (SUBREDDITS_BROAD + SUBREDDITS_NICHE)
+                 if s not in VIDEO_SUBREDDITS]
+    shuffled = (random.sample(VIDEO_SUBREDDITS, len(VIDEO_SUBREDDITS))
+                + random.sample(remaining, len(remaining)))
 
     seen_subs = set()
     for attempt, subreddit in enumerate(shuffled, 1):
@@ -142,22 +110,10 @@ def find_meme(seen_ids, known_entity_names=None, video_only=False, image_only=Fa
             continue
         seen_subs.add(subreddit)
         print(f"attempt {attempt}...")
-        post = get_meme(seen_ids, subreddit, known_entity_names=known_entity_names,
-                        video_only=video_only, image_only=image_only)
+        post = get_meme(seen_ids, subreddit, known_entity_names=known_entity_names)
         if post:
             return post, subreddit
     return None, None
-
-
-def download_image(url):
-    r = requests.get(url, headers={'User-Agent': 'unit7bot/0.2'}, timeout=15)
-    r.raise_for_status()
-    raw_ext = url.split('.')[-1].split('?')[0]
-    ext = raw_ext if raw_ext in ('jpg', 'jpeg', 'png', 'gif', 'webp') else 'jpg'
-    path = os.path.join(tempfile.gettempdir(), f'reddit_image.{ext}')
-    with open(path, 'wb') as f:
-        f.write(r.content)
-    return path
 
 
 def download_video(post):
@@ -190,7 +146,6 @@ def download_video(post):
     if not os.path.exists(raw_path) or os.path.getsize(raw_path) < 10_000:
         raise RuntimeError(f"yt-dlp produced no usable output for {post_url}")
 
-    # Re-encode to h264/aac so moviepy always gets a compatible file
     result = subprocess.run(
         ['ffmpeg', '-y', '-i', raw_path,
          '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23',
