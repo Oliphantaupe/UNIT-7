@@ -160,11 +160,19 @@ def process(shard_paths: list[str], out_path: str):
         F.max('score').alias('max'),
     ).show()
 
-    Path(out_path).mkdir(parents=True, exist_ok=True)
-    print(f'Writing to {out_path}/ ...')
-    df.write.mode('overwrite').parquet(out_path)
-    print(f'Done. {total:,} posts written.')
+    # Convert to pandas + write with pyarrow — avoids Spark's Hadoop write path
+    # which requires winutils.exe on Windows. Spark did the heavy lifting (filter
+    # across 36 shards in parallel); pandas handles the final 1M-row write fine.
+    print(f'Converting to pandas...')
+    pdf = df.toPandas()
     spark.stop()
+
+    out_dir = Path(out_path)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_file = out_dir / 'part-00000.parquet'
+    print(f'Writing to {out_file} ...')
+    pdf.to_parquet(str(out_file), index=False)
+    print(f'Done. {total:,} posts written to {out_dir}/')
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────
