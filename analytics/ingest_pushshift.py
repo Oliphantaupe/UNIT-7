@@ -2,23 +2,18 @@
 """
 analytics/ingest_pushshift.py
 
-Ingests the Pushshift Reddit archive from HuggingFace, filters to the
-28 UNIT-7 target subreddits, processes with PySpark, and writes to
-data/parquet/corpus_extended/ — the "big data" layer of the corpus.
+Downloads the Pushshift Reddit archive from HuggingFace as pre-built parquet shards,
+then filters to the 28 UNIT-7 subreddits using PySpark.
 
-This is the Batch Layer of the Lambda Architecture:
-  ingest_pushshift.py → data/parquet/corpus_extended/
-  build_corpus.py --merge-extended → data/parquet/corpus_full/
+This is much faster than streaming: Spark reads all shards in parallel, pushes down
+the subreddit filter at the parquet level, and writes corpus_extended/ in one pass.
 
-Dataset: fddemarco/pushshift-reddit (HuggingFace)
-  - Full Pushshift Reddit archive, 2005-2022
-  - Streamed — no full download required
-  - No account needed
+Dataset: fddemarco/pushshift-reddit — 8 parquet shards, ~25 GB total
+  https://huggingface.co/datasets/fddemarco/pushshift-reddit
 
 Usage:
-  python analytics/ingest_pushshift.py                      # full run, all 28 subs
-  python analytics/ingest_pushshift.py --limit 100000       # cap at 100k rows (testing)
-  python analytics/ingest_pushshift.py --subreddit shitposting  # single sub
+  python analytics/ingest_pushshift.py                   # full run
+  python analytics/ingest_pushshift.py --skip-download   # re-filter already downloaded shards
   python analytics/ingest_pushshift.py --out data/parquet/corpus_extended
 """
 
@@ -27,17 +22,13 @@ import os
 import sys
 from pathlib import Path
 
-from datasets import load_dataset
+from huggingface_hub import hf_hub_download
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
-from pyspark.sql.types import (
-    StructType, StructField,
-    StringType, LongType, IntegerType, DoubleType, BooleanType
-)
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
-SUBREDDITS = {s.lower() for s in [
+SUBREDDITS = [s.lower() for s in [
     'okbuddyretard', 'shitposting', 'imsorryjon',
     'cursedmemes', 'hmmm', 'surrealmemes',
     'deepfriedmemes', 'sbubby', 'nukedmemes',
@@ -47,143 +38,116 @@ SUBREDDITS = {s.lower() for s in [
     'CrappyDesign', 'cursedcomics', 'cursedcomments',
     'analog_horror', '19684', 'backrooms',
     'oddlyterrifying', 'SCP', 'weirdcore', 'forbiddensnacks',
-]}
+]]
 
 SCORE_THRESHOLD = 10
 BLOCKED_DOMAINS = {'alamy.com', 'gettyimages.com', 'shutterstock.com',
                    'istockphoto.com', 'dreamstime.com'}
 
-HF_DATASET   = 'fddemarco/pushshift-reddit'
+HF_REPO      = 'fddemarco/pushshift-reddit'
+N_SHARDS     = 8
+SHARD_FMT    = 'data/train-{i:05d}-of-{n:05d}.parquet'
+CACHE_DIR    = 'data/pushshift_cache'
 DEFAULT_OUT  = 'data/parquet/corpus_extended'
-BATCH_SIZE   = 50_000   # rows to accumulate before logging progress
-
-SCHEMA = StructType([
-    StructField('id',           StringType(),  True),
-    StructField('subreddit',    StringType(),  True),
-    StructField('title',        StringType(),  True),
-    StructField('score',        DoubleType(),  True),
-    StructField('upvotes',      IntegerType(), True),
-    StructField('num_comments', IntegerType(), True),
-    StructField('created_utc',  LongType(),    True),
-    StructField('url',          StringType(),  True),
-    StructField('age_bucket',   StringType(),  True),   # decade: "2015s", "2020s" etc.
-])
-
-# ── Helpers ───────────────────────────────────────────────────────────────────
-
-def _age_bucket(ts):
-    """Map Unix timestamp to decade string for Spark partitioning."""
-    if not ts:
-        return 'unknown'
-    year = int(ts) // (365 * 24 * 3600) + 1970
-    decade = (year // 5) * 5
-    return f'{decade}s'
 
 
-def _is_blocked(url):
-    url = url or ''
-    return any(d in url for d in BLOCKED_DOMAINS)
+# ── Download ──────────────────────────────────────────────────────────────────
 
+def download_shards(cache_dir: str) -> list[str]:
+    """Download all parquet shards from HuggingFace. Returns list of local paths."""
+    Path(cache_dir).mkdir(parents=True, exist_ok=True)
+    paths = []
+    for i in range(N_SHARDS):
+        filename = SHARD_FMT.format(i=i, n=N_SHARDS)
+        local = Path(cache_dir) / Path(filename).name
+        if local.exists():
+            print(f'  shard {i}: already cached ({local})')
+            paths.append(str(local))
+            continue
+        print(f'  shard {i}: downloading {filename} ...')
+        downloaded = hf_hub_download(
+            repo_id=HF_REPO,
+            filename=filename,
+            repo_type='dataset',
+            local_dir=cache_dir,
+        )
+        paths.append(downloaded)
+        print(f'  shard {i}: done → {downloaded}')
+    return paths
 
-def _extract(post):
-    """Extract and normalise fields from a raw Pushshift post dict."""
-    return {
-        'id':           str(post.get('id') or ''),
-        'subreddit':    str(post.get('subreddit') or '').lower(),
-        'title':        str(post.get('title') or '').strip(),
-        'score':        float(post.get('score') or 0),
-        'upvotes':      int(post.get('score') or 0),
-        'num_comments': int(post.get('num_comments') or 0),
-        'created_utc':  int(post.get('created_utc') or 0),
-        'url':          str(post.get('url') or ''),
-        'age_bucket':   _age_bucket(post.get('created_utc')),
-    }
-
-
-def _is_valid(row):
-    if not row['id'] or not row['title']:
-        return False
-    if row['score'] < SCORE_THRESHOLD:
-        return False
-    if _is_blocked(row['url']):
-        return False
-    return True
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 
-def ingest(out_path: str, limit: int | None, target_subs: set):
-    print(f'HuggingFace dataset : {HF_DATASET}')
-    print(f'Target subreddits   : {len(target_subs)}')
-    print(f'Row limit           : {limit or "none"}')
-    print(f'Output              : {out_path}')
+def ingest(out_path: str, cache_dir: str, skip_download: bool):
+    print(f'Dataset     : {HF_REPO}')
+    print(f'Subreddits  : {len(SUBREDDITS)}')
+    print(f'Cache dir   : {cache_dir}')
+    print(f'Output      : {out_path}')
     print()
 
-    print('Streaming dataset (this may take a moment to start)...')
-    try:
-        ds = load_dataset(HF_DATASET, streaming=True, split='train', trust_remote_code=True)
-    except Exception as e:
-        print(f'ERROR: could not load dataset: {e}')
-        print('Make sure `datasets` is installed: pip install datasets>=2.19.0')
-        sys.exit(1)
+    # 1. Download shards
+    if skip_download:
+        shard_paths = sorted(Path(cache_dir).glob('*.parquet'))
+        if not shard_paths:
+            print(f'ERROR: --skip-download set but no parquet files found in {cache_dir}')
+            sys.exit(1)
+        shard_paths = [str(p) for p in shard_paths]
+        print(f'Skipping download — using {len(shard_paths)} cached shards in {cache_dir}')
+    else:
+        print(f'Downloading {N_SHARDS} shards (~25 GB total, skips already cached):')
+        shard_paths = download_shards(cache_dir)
 
+    print(f'\n{len(shard_paths)} shards ready. Starting Spark...\n')
+
+    # 2. Spark reads all shards in parallel, filters at parquet level
     spark = SparkSession.builder \
         .appName('unit7_ingest_pushshift') \
         .master('local[*]') \
         .config('spark.sql.shuffle.partitions', '8') \
+        .config('spark.driver.memory', '4g') \
         .getOrCreate()
     spark.sparkContext.setLogLevel('WARN')
 
-    rows = []
-    seen_ids = set()
-    total_seen = 0
-    total_kept = 0
+    df = spark.read.parquet(*shard_paths)
 
-    for post in ds:
-        total_seen += 1
+    print('Raw schema:')
+    df.printSchema()
+    print(f'Raw shard count (before filter): {df.count():,}')
 
-        sub = str(post.get('subreddit') or '').lower()
-        if sub not in target_subs:
-            continue
+    # 3. Filter: target subreddits, min score, no stock photo domains
+    df = df.filter(F.lower(F.col('subreddit')).isin(SUBREDDITS))
+    df = df.filter(F.col('score') >= SCORE_THRESHOLD)
+    for domain in BLOCKED_DOMAINS:
+        df = df.filter(~F.col('url').contains(domain))
 
-        row = _extract(post)
-        if not _is_valid(row):
-            continue
-        if row['id'] in seen_ids:
-            continue
-
-        seen_ids.add(row['id'])
-        rows.append(row)
-        total_kept += 1
-
-        if total_seen % 1_000_000 == 0:
-            print(f'  scanned {total_seen:,} posts — kept {total_kept:,} matching ...')
-
-        if limit and total_kept >= limit:
-            print(f'  --limit {limit} reached, stopping stream')
-            break
-
-    print(f'\nStream finished: scanned {total_seen:,} total, kept {total_kept:,} matching posts')
-
-    if not rows:
-        print('No posts collected — check subreddit names or dataset availability.')
-        spark.stop()
-        sys.exit(1)
-
-    print('\nBuilding Spark DataFrame...')
-    df = spark.createDataFrame(rows, schema=SCHEMA)
-
-    # Re-apply dedup in Spark (defensive, streaming dedup by seen_ids should already handle it)
-    df = df.dropDuplicates(['id'])
-
-    # Derived column: unit7 scoring formula
-    df = df.withColumn(
-        'unit7_score',
-        F.col('upvotes') + (F.col('num_comments') * 2)
+    # 4. Select + derive columns
+    df = (
+        df
+        .select(
+            F.col('id').cast('string'),
+            F.lower(F.col('subreddit')).alias('subreddit'),
+            F.col('title').cast('string'),
+            F.col('score').cast('double'),
+            F.col('num_comments').cast('int'),
+            F.col('created_utc').cast('long'),
+            F.col('url').cast('string'),
+        )
+        .dropDuplicates(['id'])
+        .withColumn('unit7_score', F.col('score') + (F.col('num_comments') * 2))
+        .withColumn(
+            'age_bucket',
+            F.concat(
+                ((F.col('created_utc') / (365.25 * 24 * 3600) + 1970).cast('int') / 5).cast('int') * 5,
+                F.lit('s')
+            )
+        )
+        .na.drop(subset=['id', 'title'])
     )
 
     total = df.count()
-    print(f'Final row count after Spark dedup: {total:,}')
+    print(f'\nFiltered: {total:,} posts across {len(SUBREDDITS)} subreddits')
 
+    # 5. Stats
     print('\nPer-subreddit breakdown:')
     df.groupBy('subreddit') \
       .agg(
@@ -203,8 +167,9 @@ def ingest(out_path: str, limit: int | None, target_subs: set):
         F.max('score').alias('max'),
     ).show()
 
-    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
-    print(f'\nWriting parquet to {out_path}/ ...')
+    # 6. Write
+    Path(out_path).mkdir(parents=True, exist_ok=True)
+    print(f'\nWriting to {out_path}/ ...')
     df.write.mode('overwrite').partitionBy('age_bucket').parquet(out_path)
 
     print(f'Done. {total:,} posts written to {out_path}/')
@@ -213,16 +178,15 @@ def ingest(out_path: str, limit: int | None, target_subs: set):
 
 def main():
     parser = argparse.ArgumentParser(description='Ingest Pushshift Reddit archive for UNIT-7 corpus')
-    parser.add_argument('--out',        default=DEFAULT_OUT,
+    parser.add_argument('--out',           default=DEFAULT_OUT,
                         help=f'Output parquet directory (default: {DEFAULT_OUT})')
-    parser.add_argument('--limit',      type=int, default=None,
-                        help='Cap collected rows (for testing; default: unlimited)')
-    parser.add_argument('--subreddit',  default=None,
-                        help='Ingest a single subreddit only (for testing)')
+    parser.add_argument('--cache-dir',     default=CACHE_DIR,
+                        help=f'Local dir to store downloaded shards (default: {CACHE_DIR})')
+    parser.add_argument('--skip-download', action='store_true',
+                        help='Skip download, use already-cached shards in --cache-dir')
     args = parser.parse_args()
 
-    target = {args.subreddit.lower()} if args.subreddit else SUBREDDITS
-    ingest(args.out, args.limit, target)
+    ingest(args.out, args.cache_dir, args.skip_download)
 
 
 if __name__ == '__main__':

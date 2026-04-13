@@ -1688,7 +1688,7 @@ def make_corpus_temporal_chart(data):
     fig.add_trace(go.Scatter(
         x=months, y=posts, fill='tozeroy',
         line=dict(color=C['purple'], width=2),
-        fillcolor=C['purple'] + '1a',
+        fillcolor='rgba(196,181,253,0.1)',
         hovertemplate='%{x}: %{y:,} posts<extra></extra>',
     ))
     fig.update_layout(
@@ -2037,25 +2037,25 @@ def render_view(page):
 )
 def update_corpus_top_posts(sub):
     if not sub:
-        return html.Div('Select a subreddit to see top posts.', style={'color': CLR['muted'], 'padding': '16px 0'})
+        return html.Div('Select a subreddit to see top posts.', style={'color': S[400], 'padding': '16px 0'})
     rows = load_corpus_top_posts(sub)
     if not rows:
-        return html.Div('No posts found.', style={'color': CLR['muted'], 'padding': '16px 0'})
+        return html.Div('No posts found.', style={'color': S[400], 'padding': '16px 0'})
     return html.Table(
         [html.Thead(html.Tr([
-            html.Th('Title',   style={'text-align': 'left', 'padding': '6px 12px', 'color': CLR['muted'], 'font-weight': '500', 'border-bottom': f'1px solid {CLR["border"]}'}),
-            html.Th('Score',   style={'text-align': 'right', 'padding': '6px 12px', 'color': CLR['muted'], 'font-weight': '500', 'border-bottom': f'1px solid {CLR["border"]}'}),
-            html.Th('Date',    style={'text-align': 'right', 'padding': '6px 12px', 'color': CLR['muted'], 'font-weight': '500', 'border-bottom': f'1px solid {CLR["border"]}'}),
+            html.Th('Title',   style={'text-align': 'left', 'padding': '6px 12px', 'color': S[400], 'font-weight': '500', 'border-bottom': f'1px solid {BORDER}'}),
+            html.Th('Score',   style={'text-align': 'right', 'padding': '6px 12px', 'color': S[400], 'font-weight': '500', 'border-bottom': f'1px solid {BORDER}'}),
+            html.Th('Date',    style={'text-align': 'right', 'padding': '6px 12px', 'color': S[400], 'font-weight': '500', 'border-bottom': f'1px solid {BORDER}'}),
         ]))] +
         [html.Tbody([
             html.Tr([
-                html.Td(r['title'], style={'padding': '6px 12px', 'color': CLR['text'], 'max-width': '600px', 'overflow': 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap'}),
-                html.Td(f'{int(r["score"]):,}', style={'padding': '6px 12px', 'color': CLR['accent'], 'text-align': 'right', 'font-family': 'monospace'}),
+                html.Td(r['title'], style={'padding': '6px 12px', 'color': S[200], 'max-width': '600px', 'overflow': 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap'}),
+                html.Td(f'{int(r["score"]):,}', style={'padding': '6px 12px', 'color': C['cyan'], 'text-align': 'right', 'font-family': 'monospace'}),
                 html.Td(
                     datetime.utcfromtimestamp(r['created_utc']).strftime('%Y-%m-%d') if r.get('created_utc') else '—',
-                    style={'padding': '6px 12px', 'color': CLR['muted'], 'text-align': 'right'}
+                    style={'padding': '6px 12px', 'color': S[400], 'text-align': 'right'}
                 ),
-            ], style={'border-bottom': f'1px solid {CLR["border"]}'})
+            ], style={'border-bottom': f'1px solid {BORDER}'})
             for r in rows
         ])],
         style={'width': '100%', 'border-collapse': 'collapse', 'font-size': '13px'},
