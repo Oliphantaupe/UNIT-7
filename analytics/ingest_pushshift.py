@@ -81,7 +81,7 @@ def download_shards(filenames: list[str], cache_dir: str) -> list[str]:
     Path(cache_dir).mkdir(parents=True, exist_ok=True)
     paths = []
     for i, filename in enumerate(filenames, 1):
-        local = Path(cache_dir) / Path(filename).name
+        local = Path(cache_dir) / filename
         if local.exists():
             print(f'  [{i}/{len(filenames)}] cached: {local.name}')
             paths.append(str(local))
@@ -189,7 +189,7 @@ def main():
     print()
 
     if args.skip_download:
-        shard_paths = sorted(str(p) for p in Path(args.cache_dir).glob('*.parquet'))
+        shard_paths = sorted(str(p) for p in Path(args.cache_dir).rglob('*.parquet'))
         if not shard_paths:
             print(f'ERROR: no parquet files in {args.cache_dir}')
             sys.exit(1)
