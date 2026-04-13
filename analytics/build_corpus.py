@@ -212,35 +212,21 @@ def get_db_counts(conn):
 
 def merge_extended(scraped_out: str, extended_path: str, full_out: str, db_path: str):
     """
-    Merge the live-scraped corpus with the Pushshift extended corpus into
-    data/parquet/corpus_full/ — the unified big data layer.
-
-    Uses pandas for the merge (faster than Spark for local 1M-row operation —
-    avoids shuffle overhead and repeated DAG re-execution). Spark is used
-    upstream (ingest_pushshift.py) for the heavy filtering pass.
+    Promote corpus_extended (from ingest_reddit.py) into corpus_full + SQLite.
 
     Reads:
-      scraped_out    — data/parquet/corpus.parquet  (21k live-scraped posts)
-      extended_path  — data/parquet/corpus_extended  (Pushshift posts)
+      extended_path  — data/parquet/corpus_extended  (Reddit-scraped, all listing types)
     Writes:
       full_out       — data/parquet/corpus_full/part-00000.parquet
-      db_path        — SQLite corpus table (replaced with full merged set)
+      db_path        — SQLite corpus table (replaced with full set)
     """
     cols = ['id', 'subreddit', 'title', 'score', 'created_utc']
 
-    print(f'Reading scraped corpus   : {scraped_out}')
-    scraped = pd.read_parquet(scraped_out, columns=cols)
-    print(f'  {len(scraped):,} posts')
-
-    print(f'Reading extended corpus  : {extended_path}')
-    extended = pd.read_parquet(extended_path, columns=cols)
-    print(f'  {len(extended):,} posts')
-
-    print(f'Merging and deduplicating...')
-    merged = pd.concat([scraped, extended], ignore_index=True)
+    print(f'Reading corpus_extended  : {extended_path}')
+    merged = pd.read_parquet(extended_path, columns=cols)
     merged = merged.drop_duplicates(subset='id').reset_index(drop=True)
     total = len(merged)
-    print(f'Merged: {total:,} unique posts')
+    print(f'  {total:,} unique posts')
 
     print(f'\nPer-subreddit breakdown:')
     breakdown = merged.groupby('subreddit').agg(
