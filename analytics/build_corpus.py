@@ -210,6 +210,61 @@ def get_db_counts(conn):
 
 # ── Main ───────────────────────────────────────────────────────────────────────
 
+def merge_extended(scraped_out: str, extended_path: str, full_out: str, db_path: str):
+    """
+    Merge the live-scraped corpus with the Pushshift extended corpus into
+    data/parquet/corpus_full/ — the unified big data layer.
+
+    Reads:
+      scraped_out    — data/parquet/corpus.parquet  (21k live-scraped posts)
+      extended_path  — data/parquet/corpus_extended  (Pushshift posts)
+    Writes:
+      full_out       — data/parquet/corpus_full     (merged, deduplicated)
+      db_path        — SQLite corpus table (replaced with full merged set)
+    """
+    spark = SparkSession.builder \
+        .appName('unit7_corpus_merge') \
+        .master('local[*]') \
+        .getOrCreate()
+    spark.sparkContext.setLogLevel('WARN')
+
+    print(f'Reading scraped corpus   : {scraped_out}')
+    scraped = spark.read.parquet(scraped_out).select('id', 'subreddit', 'title', 'score', 'created_utc')
+
+    print(f'Reading extended corpus  : {extended_path}')
+    extended = spark.read.parquet(extended_path).select('id', 'subreddit', 'title', 'score', 'created_utc')
+
+    merged = scraped.union(extended).dropDuplicates(['id'])
+    total = merged.count()
+    print(f'Merged: {total:,} unique posts')
+
+    print(f'Writing corpus_full      : {full_out}')
+    Path(full_out).mkdir(parents=True, exist_ok=True)
+    merged.write.mode('overwrite').parquet(full_out)
+
+    print(f'\nPer-subreddit breakdown:')
+    from pyspark.sql import functions as F
+    merged.groupBy('subreddit') \
+          .agg(F.count('*').alias('posts'), F.round(F.avg('score'), 1).alias('avg_score')) \
+          .orderBy(F.desc('posts')) \
+          .show(30, truncate=False)
+
+    # Update SQLite corpus table with the full merged set
+    print(f'Updating SQLite corpus table: {db_path}')
+    pdf = merged.toPandas()
+    conn = sqlite3.connect(db_path)
+    conn.execute("DELETE FROM corpus")
+    conn.executemany(
+        "INSERT OR IGNORE INTO corpus (id, subreddit, title, score, created_utc) VALUES (?,?,?,?,?)",
+        [(r.id, r.subreddit, r.title, r.score, r.created_utc) for r in merged.collect()]
+    )
+    conn.commit()
+    conn.close()
+
+    spark.stop()
+    print(f'\nDone. corpus_full has {total:,} posts.')
+
+
 def main():
     parser = argparse.ArgumentParser(description='Build UNIT-7 training corpus from Reddit')
     parser.add_argument('--max-per-sub', type=int, default=DEFAULT_MAX,
@@ -224,7 +279,17 @@ def main():
                         help='Scrape only this subreddit (for testing)')
     parser.add_argument('--resume', action='store_true',
                         help='Skip subreddits already present in the DB')
+    parser.add_argument('--merge-extended', action='store_true',
+                        help='Merge corpus_extended/ into corpus_full/ (run after ingest_pushshift.py)')
+    parser.add_argument('--extended-path', default='data/parquet/corpus_extended',
+                        help='Path to corpus_extended parquet (default: data/parquet/corpus_extended)')
+    parser.add_argument('--full-out', default='data/parquet/corpus_full',
+                        help='Output path for merged corpus_full (default: data/parquet/corpus_full)')
     args = parser.parse_args()
+
+    if args.merge_extended:
+        merge_extended(args.out, args.extended_path, args.full_out, args.db)
+        return
 
     targets = [args.subreddit] if args.subreddit else SUBREDDITS
 

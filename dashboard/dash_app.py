@@ -209,6 +209,9 @@ def load_stats():
     posts_to_next = next_evo - post_count
     evo_pct       = ((post_count % 14) / 14) * 100
 
+    corpus_count = _val("SELECT COUNT(*) FROM corpus")
+    corpus_subs  = _val("SELECT COUNT(DISTINCT subreddit) FROM corpus")
+
     return {
         'post_count':    post_count,
         'reply_count':   reply_count,
@@ -223,6 +226,8 @@ def load_stats():
         'next_evo':      next_evo,
         'posts_to_next': posts_to_next,
         'evo_pct':       evo_pct,
+        'corpus_count':  corpus_count,
+        'corpus_subs':   corpus_subs,
     }
 
 
@@ -305,6 +310,7 @@ NAV_ITEMS = [
     ('user_profiles', 'User Profiles', 'user'),
     ('reply_log',     'Replies',       'message-square'),
     ('queue',         'Queue',         'inbox'),
+    ('corpus',        'Corpus',        'trending'),
 ]
 
 
@@ -402,14 +408,15 @@ def icon_inbox(color, size=14):
                 'A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>', color, size)
 
 ICON_MAP = {
-    'dashboard':     icon_dashboard,
-    'file-text':     icon_file_text,
-    'eye':           icon_eye,
-    'brain':         icon_brain,
-    'cpu':           icon_cpu,
-    'user':          icon_user,
-    'message-square':icon_message,
-    'inbox':         icon_inbox,
+    'dashboard':      icon_dashboard,
+    'file-text':      icon_file_text,
+    'eye':            icon_eye,
+    'brain':          icon_brain,
+    'cpu':            icon_cpu,
+    'user':           icon_user,
+    'message-square': icon_message,
+    'inbox':          icon_inbox,
+    'trending':       icon_trending,
 }
 
 
@@ -655,8 +662,8 @@ def page_overview():
                       color=C['green']),
             stat_card(icon_cpu(C['purple'],       16), 'Personality', f'v{stats["pers_version"]}',
                       sub='evolves every 14 posts', color=C['purple']),
-            stat_card(icon_activity(C['orange'],  16), 'Corpus size',      '21,544',
-                      sub='posts across 28 subreddits', color=C['orange']),
+            stat_card(icon_activity(C['orange'],  16), 'Corpus size',      f'{stats["corpus_count"]:,}',
+                      sub=f'posts across {stats["corpus_subs"]} subreddits', color=C['orange']),
         ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(4, 1fr)', 'gap': '16px', 'marginBottom': '16px'}),
 
         html.Div([
@@ -1581,6 +1588,198 @@ def _render_comments(search):
     return html.Div(items)
 
 
+# ─── DATA: CORPUS ─────────────────────────────────────────────────────────────
+def load_corpus_by_subreddit():
+    return _rows(
+        "SELECT subreddit, COUNT(*) as posts, ROUND(AVG(score),1) as avg_score "
+        "FROM corpus GROUP BY subreddit ORDER BY posts DESC"
+    )
+
+def load_corpus_score_buckets():
+    return _rows(
+        "SELECT CASE WHEN score < 100 THEN '<100' "
+        "            WHEN score < 500 THEN '100-500' "
+        "            WHEN score < 2000 THEN '500-2k' "
+        "            ELSE '2k+' END as bucket, "
+        "COUNT(*) as n "
+        "FROM corpus GROUP BY bucket"
+    )
+
+def load_corpus_temporal():
+    return _rows(
+        "SELECT strftime('%Y-%m', datetime(created_utc,'unixepoch')) as month, "
+        "COUNT(*) as posts, ROUND(AVG(score),1) as avg_score "
+        "FROM corpus WHERE created_utc > 0 GROUP BY month ORDER BY month"
+    )
+
+def load_corpus_top_posts(subreddit):
+    return _rows(
+        "SELECT title, CAST(score AS INTEGER) as score, "
+        "strftime('%Y-%m-%d', datetime(created_utc,'unixepoch')) as date "
+        "FROM corpus WHERE subreddit = ? ORDER BY score DESC LIMIT 15",
+        (subreddit,)
+    )
+
+def load_corpus_date_range():
+    row = _rows(
+        "SELECT strftime('%Y', datetime(MIN(created_utc),'unixepoch')) as min_year, "
+        "strftime('%Y', datetime(MAX(created_utc),'unixepoch')) as max_year "
+        "FROM corpus WHERE created_utc > 0"
+    )
+    return row[0] if row else {'min_year': '?', 'max_year': '?'}
+
+
+# ─── CHARTS: CORPUS ───────────────────────────────────────────────────────────
+def make_corpus_sub_chart(data):
+    subs       = [d['subreddit'] for d in reversed(data)]
+    posts      = [d['posts'] for d in reversed(data)]
+    avg_scores = [d['avg_score'] for d in reversed(data)]
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        x=posts, y=subs, orientation='h', name='posts',
+        marker=dict(color=C['cyan'], opacity=0.7, line=dict(width=0)),
+        hovertemplate='%{y}: %{x:,} posts<extra></extra>',
+    ))
+    fig.add_trace(go.Scatter(
+        x=avg_scores, y=subs, mode='markers', name='avg score',
+        marker=dict(color=C['orange'], size=7, symbol='diamond'),
+        xaxis='x2',
+        hovertemplate='%{y}: avg %{x:,}<extra></extra>',
+    ))
+    fig.update_layout(
+        **CHART_LAYOUT,
+        height=max(300, len(data) * 22),
+        xaxis=dict(title='posts', tickfont=dict(size=9, color=S[600], family=FONT),
+                   gridcolor=BORDER, zerolinecolor=BORDER),
+        xaxis2=dict(title='avg score', overlaying='x', side='top',
+                    tickfont=dict(size=9, color=C['orange'], family=FONT),
+                    showgrid=False),
+        legend=dict(orientation='h', y=1.06, x=1, xanchor='right',
+                    font=dict(size=9, color=S[400], family=FONT), bgcolor='rgba(0,0,0,0)'),
+        margin=dict(l=10, r=16, t=32, b=0),
+        barmode='overlay',
+    )
+    return fig
+
+def make_corpus_score_chart(data):
+    order = ['<100', '100-500', '500-2k', '2k+']
+    bucket_map = {d['bucket']: d['n'] for d in data}
+    labels = [b for b in order if b in bucket_map]
+    values = [bucket_map[b] for b in labels]
+    fig = go.Figure(go.Bar(
+        x=labels, y=values,
+        marker=dict(color=C['green'], opacity=0.7, line=dict(width=0)),
+        hovertemplate='%{x}: %{y:,}<extra></extra>',
+    ))
+    fig.update_layout(
+        **CHART_LAYOUT, height=200,
+        xaxis=dict(tickfont=dict(size=10, color=S[400], family=FONT),
+                   gridcolor='rgba(0,0,0,0)', zerolinecolor='rgba(0,0,0,0)'),
+        yaxis=dict(tickfont=dict(size=9, color=S[600], family=FONT),
+                   gridcolor=BORDER, zerolinecolor=BORDER),
+        margin=dict(l=0, r=8, t=4, b=0),
+    )
+    return fig
+
+def make_corpus_temporal_chart(data):
+    months = [d['month'] for d in data]
+    posts  = [d['posts'] for d in data]
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(
+        x=months, y=posts, fill='tozeroy',
+        line=dict(color=C['purple'], width=2),
+        fillcolor=C['purple'] + '1a',
+        hovertemplate='%{x}: %{y:,} posts<extra></extra>',
+    ))
+    fig.update_layout(
+        **CHART_LAYOUT, height=200,
+        xaxis=dict(tickfont=dict(size=9, color=S[600], family=FONT),
+                   gridcolor=BORDER, zerolinecolor=BORDER, nticks=12),
+        yaxis=dict(tickfont=dict(size=9, color=S[600], family=FONT),
+                   gridcolor=BORDER, zerolinecolor=BORDER),
+        margin=dict(l=0, r=8, t=4, b=0),
+    )
+    return fig
+
+
+# ─── PAGE: CORPUS ─────────────────────────────────────────────────────────────
+def page_corpus():
+    stats_row     = load_stats()
+    by_sub        = load_corpus_by_subreddit()
+    score_buckets = load_corpus_score_buckets()
+    temporal      = load_corpus_temporal()
+    date_range    = load_corpus_date_range()
+    subs_list     = [d['subreddit'] for d in by_sub]
+
+    corpus_count = stats_row['corpus_count']
+    corpus_subs  = stats_row['corpus_subs']
+
+    return html.Div([
+        page_header('Corpus', f'pushshift archive — {corpus_count:,} posts across {corpus_subs} subreddits'),
+
+        # Stat cards
+        html.Div([
+            stat_card(icon_trending(C['cyan'],   16), 'Total posts',    f'{corpus_count:,}',
+                      sub='scraped + pushshift archive', color=C['cyan']),
+            stat_card(icon_brain(C['purple'],    16), 'Subreddits',     corpus_subs,
+                      sub='absurdist / surreal / horror', color=C['purple']),
+            stat_card(icon_activity(C['green'],  16), 'Year range',
+                      f'{date_range["min_year"]}–{date_range["max_year"]}',
+                      sub='post creation dates', color=C['green']),
+            stat_card(icon_eye(C['orange'],      16), 'Avg score',
+                      f'{int(_val("SELECT ROUND(AVG(score),0) FROM corpus") or 0):,}',
+                      sub='upvotes + comments×2', color=C['orange']),
+        ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(4, 1fr)',
+                  'gap': '16px', 'marginBottom': '16px'}),
+
+        # Score distribution + temporal
+        html.Div([
+            card([
+                html.P('Score distribution', style={'fontSize': '12px', 'color': S['white'], 'margin': '0 0 4px 0'}),
+                html.P('post count by engagement bucket', style={'fontSize': '10px', 'color': S[500], 'marginBottom': '12px'}),
+                dcc.Graph(figure=make_corpus_score_chart(score_buckets),
+                          config={'displayModeBar': False}, style={'height': '200px'}),
+            ], style={'padding': '20px'}),
+
+            card([
+                html.P('Post volume over time', style={'fontSize': '12px', 'color': S['white'], 'margin': '0 0 4px 0'}),
+                html.P('monthly post count in corpus', style={'fontSize': '10px', 'color': S[500], 'marginBottom': '12px'}),
+                dcc.Graph(figure=make_corpus_temporal_chart(temporal),
+                          config={'displayModeBar': False}, style={'height': '200px'}),
+            ], style={'padding': '20px'}),
+        ], style={'display': 'grid', 'gridTemplateColumns': '1fr 1fr', 'gap': '16px', 'marginBottom': '16px'}),
+
+        # Subreddit breakdown
+        card([
+            html.P('Posts per subreddit', style={'fontSize': '12px', 'color': S['white'], 'margin': '0 0 4px 0'}),
+            html.P('bars = post count  ◆ = avg score', style={'fontSize': '10px', 'color': S[500], 'marginBottom': '12px'}),
+            dcc.Graph(figure=make_corpus_sub_chart(by_sub),
+                      config={'displayModeBar': False},
+                      style={'height': f'{max(300, len(by_sub) * 22)}px'}),
+        ], style={'padding': '20px', 'marginBottom': '16px'}),
+
+        # Drill-down: top posts per subreddit
+        card([
+            html.P('Top posts by subreddit', style={'fontSize': '12px', 'color': S['white'], 'margin': '0 0 12px 0'}),
+            html.Div([
+                dcc.Dropdown(
+                    id='corpus-sub-dropdown',
+                    options=[{'label': s, 'value': s} for s in subs_list],
+                    value=subs_list[0] if subs_list else None,
+                    style={
+                        'backgroundColor': '#1c1c1c', 'color': '#e5e7eb',
+                        'border': f'1px solid {BORDER}', 'borderRadius': '6px',
+                        'fontFamily': FONT_MONO, 'fontSize': '12px',
+                        'width': '220px',
+                    },
+                    className='corpus-dropdown',
+                ),
+            ], style={'marginBottom': '16px'}),
+            html.Div(id='corpus-top-posts'),
+        ], style={'padding': '20px'}),
+    ])
+
+
 # ─── PAGE: QUEUE ─────────────────────────────────────────────────────────────
 def _render_queue_list():
     items = load_queue()
@@ -1822,11 +2021,44 @@ def render_view(page):
         'user_profiles': page_user_profiles,
         'reply_log':     page_comments,
         'queue':         page_queue,
+        'corpus':        page_corpus,
     }
     return (
         pages.get(page, page_overview)(),
         build_sidebar(page, stats),
         build_topbar(stats),
+    )
+
+
+# Corpus callbacks
+@app.callback(
+    Output('corpus-top-posts', 'children'),
+    Input('corpus-sub-dropdown', 'value'),
+)
+def update_corpus_top_posts(sub):
+    if not sub:
+        return html.Div('Select a subreddit to see top posts.', style={'color': CLR['muted'], 'padding': '16px 0'})
+    rows = load_corpus_top_posts(sub)
+    if not rows:
+        return html.Div('No posts found.', style={'color': CLR['muted'], 'padding': '16px 0'})
+    return html.Table(
+        [html.Thead(html.Tr([
+            html.Th('Title',   style={'text-align': 'left', 'padding': '6px 12px', 'color': CLR['muted'], 'font-weight': '500', 'border-bottom': f'1px solid {CLR["border"]}'}),
+            html.Th('Score',   style={'text-align': 'right', 'padding': '6px 12px', 'color': CLR['muted'], 'font-weight': '500', 'border-bottom': f'1px solid {CLR["border"]}'}),
+            html.Th('Date',    style={'text-align': 'right', 'padding': '6px 12px', 'color': CLR['muted'], 'font-weight': '500', 'border-bottom': f'1px solid {CLR["border"]}'}),
+        ]))] +
+        [html.Tbody([
+            html.Tr([
+                html.Td(r['title'], style={'padding': '6px 12px', 'color': CLR['text'], 'max-width': '600px', 'overflow': 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap'}),
+                html.Td(f'{int(r["score"]):,}', style={'padding': '6px 12px', 'color': CLR['accent'], 'text-align': 'right', 'font-family': 'monospace'}),
+                html.Td(
+                    datetime.utcfromtimestamp(r['created_utc']).strftime('%Y-%m-%d') if r.get('created_utc') else '—',
+                    style={'padding': '6px 12px', 'color': CLR['muted'], 'text-align': 'right'}
+                ),
+            ], style={'border-bottom': f'1px solid {CLR["border"]}'})
+            for r in rows
+        ])],
+        style={'width': '100%', 'border-collapse': 'collapse', 'font-size': '13px'},
     )
 
 

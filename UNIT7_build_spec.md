@@ -98,10 +98,11 @@ UNIT-7/
 │
 ├── analytics/                           # Big Data school project — never deployed
 │   ├── requirements-analytics.txt       # Analytics deps (pyspark, sentence-transformers, etc.)
-│   ├── build_corpus.py                  # Scrapes 28 subreddits → corpus.parquet + SQLite
+│   ├── build_corpus.py                  # Scrapes 28 subreddits → corpus.parquet + SQLite; --merge-extended flag
+│   ├── ingest_pushshift.py              # Streams HuggingFace Pushshift archive → corpus_extended/ parquet
 │   ├── build_embeddings.py              # Sentence-transformer embeddings + FAISS → corpus_neighbors
 │   ├── seed_entities.py                 # Pre-seed entity table with corpus-biased knowledge
-│   ├── notebook_poc.ipynb               # Databricks PySpark PoC — subreddit analysis + ML
+│   ├── notebook_poc.ipynb               # Databricks PySpark PoC — subreddit analysis + corpus ML (sections 1–7)
 │   ├── batch_refresh.py                 # Weekly Spark batch pool refresh → content_pool table
 │   ├── export.py                        # SQLite → Parquet export (for Databricks ingestion)
 │   └── streaming/
@@ -109,8 +110,15 @@ UNIT-7/
 │       ├── producer.py                  # Kafka Reddit producer (polls every 60s)
 │       └── consumer.py                  # Spark Structured Streaming → content_pool
 │
+├── data/
+│   └── parquet/
+│       ├── corpus.parquet               # Live-scraped corpus (21,544 posts)
+│       ├── corpus_extended/             # Pushshift archive filtered to 28 subs (500k–2M posts)
+│       ├── corpus_full/                 # Merged corpus (corpus + corpus_extended, deduplicated)
+│       └── corpus_neighbors/            # FAISS top-5 neighbors per post (Spark parquet)
+│
 └── dashboard/
-    └── app.py                           # Streamlit analytics dashboard
+    └── dash_app.py                      # Plotly Dash dashboard — 9 tabs including Corpus tab
 ```
 
 ---
@@ -437,22 +445,39 @@ No token renewals. No 60-day deadlines. The only maintenance risk is Instagram f
 
 ## Big Data Layer (School Project — not deployed)
 
-Project subject validated. Three deliverables:
+Project subject validated. Three deliverables.
+
+### Lambda Architecture
+
+```
+Batch layer:    ingest_pushshift.py + build_corpus.py --merge-extended
+                  → data/parquet/corpus_full/   (500k–2M posts, Pushshift 2005-2022 + live-scraped)
+
+Speed layer:    streaming/producer.py → Kafka → streaming/consumer.py
+                  → content_pool (SQLite)        (real-time Reddit ingest, local Docker only)
+
+Serving layer:  SQLite      → bot runtime (captions, entity brain, reply log)
+                Dashboard   → Plotly Dash analytics read path (9 tabs)
+                Databricks  → notebook_poc.ipynb PySpark analysis + ML
+```
 
 ### Corpus Pipeline ✅ complete
 
-1. **`analytics/build_corpus.py`** — scrapes 28 subreddits via Reddit public JSON API. 21,544 posts collected. Parquet written via PySpark (`SparkSession.write.parquet`). SQLite `corpus` table written in parallel for bot runtime.
-2. **`analytics/build_embeddings.py`** — reads corpus with PySpark, converts to pandas for `sentence-transformers/all-MiniLM-L6-v2` embedding + FAISS IndexFlatIP, writes `corpus_neighbors` to SQLite (bot runtime) and `data/parquet/corpus_neighbors/` via Spark (Databricks).
-3. **`analytics/seed_entities.py`** — pre-seeds entity table with corpus-biased knowledge of 63 entities. One-time run; live entity brain builds on top.
+1. **`analytics/build_corpus.py`** — scrapes 28 subreddits via Reddit public JSON API. 21,544 posts collected. Parquet written via PySpark (`SparkSession.write.parquet`). SQLite `corpus` table written in parallel for bot runtime. `--merge-extended` flag merges with Pushshift corpus into `corpus_full/`.
+2. **`analytics/ingest_pushshift.py`** — streams `fddemarco/pushshift-reddit` from HuggingFace (no account needed), filters to 28 target subreddits, score ≥ 10, deduplicates. Writes `data/parquet/corpus_extended/` partitioned by `age_bucket`. Expect 500k–2M posts.
+3. **`analytics/build_embeddings.py`** — reads corpus with PySpark, converts to pandas for `sentence-transformers/all-MiniLM-L6-v2` embedding + FAISS IndexFlatIP, writes `corpus_neighbors` to SQLite (bot runtime) and `data/parquet/corpus_neighbors/` via Spark (Databricks).
+4. **`analytics/seed_entities.py`** — pre-seeds entity table with corpus-biased knowledge of 63 entities. One-time run; live entity brain builds on top.
 
 Note: `generate_training_data.py` and `finetune.py` were used to produce the Phi-3.5 Mini LoRA checkpoint (now removed). The fine-tuning pipeline is complete but the model is no longer used — Render is CPU-only and Gemini handles all generation directly.
 
 ### PoC + Dashboard (due April 19) ✓ written
-- `analytics/notebook_poc.ipynb` on Databricks Community Edition
-- PySpark analysis: subreddit score distributions, caption patterns, post timing, observation growth
-- ML bonus: Linear Regression + Random Forest to predict post engagement from subreddit + age
+- `analytics/notebook_poc.ipynb` on Databricks Community Edition — 7 sections:
+  - Sections 1–6: operational data (posts, captions, observations, ML engagement prediction)
+  - Section 7: corpus analysis (row count, per-subreddit breakdown, score percentiles, temporal heatmap, top posts, cross-subreddit similarity via `corpus_neighbors`, ML predict score from subreddit + age_bucket)
 - `analytics/export.py` — exports posts/observations/seen_ids to Parquet via PySpark for Databricks upload
-- `dashboard/app.py` — Streamlit: post volume over time, content type mix, subreddit stats, observation timeline, post history
+- `dashboard/dash_app.py` — Plotly Dash, 9 tabs: Overview, Posts, Observations, Entity Brain, Personality, User Profiles, Replies, Queue, **Corpus**
+  - Corpus tab: 4 stat cards, score distribution chart, temporal area chart, subreddit dual-axis bar chart, drill-down dropdown → top posts table
+  - Overview tab: corpus count card now dynamic (`SELECT COUNT(*) FROM corpus`), not hardcoded
 
 ### Data Engineering (due May 10) ✓ written
 - `analytics/batch_refresh.py` — PySpark weekly pool refresh, writes top 50 posts/subreddit to `content_pool` SQLite table
@@ -493,4 +518,4 @@ Hand-picked `music_canon` table with canonical IDs, titles, artists, vibe tags. 
 
 ---
 
-*Last updated: April 13 2026. Reddit image posts removed — all Reddit content is now video-only (`reddit_video`). `cursed_image` content type replaced throughout. `generate_caption_for_image` deleted; `generate_caption_for_video` renamed to `generate_caption`; `identify_entities_in_image` renamed to `identify_entities`. `find_meme` always video-priority, no image fallback. `FORCE_VIDEO` env var removed. CONTENT_WEIGHTS updated to 75/15/10 (reddit_video/thought_card/system_log). thought_card prompt hardened against image-narrator drift.*
+*Last updated: April 13 2026. Added Pushshift ingestion pipeline (`ingest_pushshift.py`) and `--merge-extended` merge step to `build_corpus.py`. Dashboard expanded to 9 tabs with full Corpus tab (stat cards, score distribution, temporal chart, subreddit breakdown, drill-down). Notebook section 7 added: corpus analysis + ML on full corpus. Lambda Architecture section added. Project structure updated to reflect `corpus_extended/`, `corpus_full/`, `corpus_neighbors/` parquet directories.*
