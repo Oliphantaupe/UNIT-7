@@ -1715,12 +1715,12 @@ def page_corpus():
     corpus_subs  = stats_row['corpus_subs']
 
     return html.Div([
-        page_header('Corpus', f'pushshift archive — {corpus_count:,} posts across {corpus_subs} subreddits'),
+        page_header('Corpus', f'reddit corpus — {corpus_count:,} posts across {corpus_subs} subreddits'),
 
         # Stat cards
         html.Div([
             stat_card(icon_trending(C['cyan'],   16), 'Total posts',    f'{corpus_count:,}',
-                      sub='scraped + pushshift archive', color=C['cyan']),
+                      sub='top / hot / all listing types', color=C['cyan']),
             stat_card(icon_brain(C['purple'],    16), 'Subreddits',     corpus_subs,
                       sub='absurdist / surreal / horror', color=C['purple']),
             stat_card(icon_activity(C['green'],  16), 'Year range',
