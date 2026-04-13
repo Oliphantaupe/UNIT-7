@@ -162,7 +162,7 @@ def process(shard_paths: list[str], out_path: str):
 
     Path(out_path).mkdir(parents=True, exist_ok=True)
     print(f'Writing to {out_path}/ ...')
-    df.write.mode('overwrite').partitionBy('age_bucket').parquet(out_path)
+    df.write.mode('overwrite').parquet(out_path)
     print(f'Done. {total:,} posts written.')
     spark.stop()
 
