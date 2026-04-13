@@ -2,18 +2,23 @@
 """
 analytics/ingest_pushshift.py
 
-Downloads the Pushshift Reddit archive from HuggingFace as pre-built parquet shards,
+Downloads monthly parquet shards from the Pushshift Reddit archive on HuggingFace,
 then filters to the 28 UNIT-7 subreddits using PySpark.
 
-This is much faster than streaming: Spark reads all shards in parallel, pushes down
-the subreddit filter at the parquet level, and writes corpus_extended/ in one pass.
+Dataset: fddemarco/pushshift-reddit
+  Files: RS_YYYY-MM_NN.parquet (218 files, 2012-2018)
+  Most target subreddits started 2016+ so --min-year defaults to 2016.
 
-Dataset: fddemarco/pushshift-reddit — 8 parquet shards, ~25 GB total
-  https://huggingface.co/datasets/fddemarco/pushshift-reddit
+Strategy:
+  1. List files in the HF repo, filter by year range
+  2. Download matching shards to a local cache dir (skips already cached)
+  3. Spark reads all shards in parallel, filters subreddit + score in one pass
+  4. Writes corpus_extended/ partitioned by age_bucket
 
 Usage:
-  python analytics/ingest_pushshift.py                   # full run
-  python analytics/ingest_pushshift.py --skip-download   # re-filter already downloaded shards
+  python analytics/ingest_pushshift.py                    # 2016-2018 (default)
+  python analytics/ingest_pushshift.py --min-year 2015    # go back further
+  python analytics/ingest_pushshift.py --skip-download    # re-filter cached shards
   python analytics/ingest_pushshift.py --out data/parquet/corpus_extended
 """
 
@@ -22,7 +27,7 @@ import os
 import sys
 from pathlib import Path
 
-from huggingface_hub import hf_hub_download
+from huggingface_hub import hf_hub_download, list_repo_files
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
@@ -44,62 +49,60 @@ SCORE_THRESHOLD = 10
 BLOCKED_DOMAINS = {'alamy.com', 'gettyimages.com', 'shutterstock.com',
                    'istockphoto.com', 'dreamstime.com'}
 
-HF_REPO      = 'fddemarco/pushshift-reddit'
-N_SHARDS     = 8
-SHARD_FMT    = 'data/train-{i:05d}-of-{n:05d}.parquet'
-CACHE_DIR    = 'data/pushshift_cache'
-DEFAULT_OUT  = 'data/parquet/corpus_extended'
+HF_REPO     = 'fddemarco/pushshift-reddit'
+CACHE_DIR   = 'data/pushshift_cache'
+DEFAULT_OUT = 'data/parquet/corpus_extended'
+DEFAULT_MIN_YEAR = 2016   # most target subs founded 2016-2018
+DEFAULT_MAX_YEAR = 2018   # dataset ends 2018
 
 
 # ── Download ──────────────────────────────────────────────────────────────────
 
-def download_shards(cache_dir: str) -> list[str]:
-    """Download all parquet shards from HuggingFace. Returns list of local paths."""
+def list_shards(min_year: int, max_year: int) -> list[str]:
+    """Return HF repo filenames matching the year range."""
+    print(f'Listing files in {HF_REPO} ...')
+    all_files = [
+        f for f in list_repo_files(HF_REPO, repo_type='dataset')
+        if f.endswith('.parquet') and f.startswith('data/RS_')
+    ]
+    filtered = []
+    for f in all_files:
+        try:
+            year = int(f.split('RS_')[1][:4])
+            if min_year <= year <= max_year:
+                filtered.append(f)
+        except (IndexError, ValueError):
+            pass
+    filtered.sort()
+    print(f'  {len(all_files)} total shards in repo, {len(filtered)} in {min_year}–{max_year}')
+    return filtered
+
+
+def download_shards(filenames: list[str], cache_dir: str) -> list[str]:
+    """Download shards to cache_dir, skipping already-cached files."""
     Path(cache_dir).mkdir(parents=True, exist_ok=True)
     paths = []
-    for i in range(N_SHARDS):
-        filename = SHARD_FMT.format(i=i, n=N_SHARDS)
+    for i, filename in enumerate(filenames, 1):
         local = Path(cache_dir) / Path(filename).name
         if local.exists():
-            print(f'  shard {i}: already cached ({local})')
+            print(f'  [{i}/{len(filenames)}] cached: {local.name}')
             paths.append(str(local))
             continue
-        print(f'  shard {i}: downloading {filename} ...')
+        print(f'  [{i}/{len(filenames)}] downloading {filename} ...')
         downloaded = hf_hub_download(
             repo_id=HF_REPO,
             filename=filename,
             repo_type='dataset',
             local_dir=cache_dir,
+            local_dir_use_symlinks=False,
         )
         paths.append(downloaded)
-        print(f'  shard {i}: done → {downloaded}')
     return paths
 
 
-# ── Main ──────────────────────────────────────────────────────────────────────
+# ── Spark filter + write ──────────────────────────────────────────────────────
 
-def ingest(out_path: str, cache_dir: str, skip_download: bool):
-    print(f'Dataset     : {HF_REPO}')
-    print(f'Subreddits  : {len(SUBREDDITS)}')
-    print(f'Cache dir   : {cache_dir}')
-    print(f'Output      : {out_path}')
-    print()
-
-    # 1. Download shards
-    if skip_download:
-        shard_paths = sorted(Path(cache_dir).glob('*.parquet'))
-        if not shard_paths:
-            print(f'ERROR: --skip-download set but no parquet files found in {cache_dir}')
-            sys.exit(1)
-        shard_paths = [str(p) for p in shard_paths]
-        print(f'Skipping download — using {len(shard_paths)} cached shards in {cache_dir}')
-    else:
-        print(f'Downloading {N_SHARDS} shards (~25 GB total, skips already cached):')
-        shard_paths = download_shards(cache_dir)
-
-    print(f'\n{len(shard_paths)} shards ready. Starting Spark...\n')
-
-    # 2. Spark reads all shards in parallel, filters at parquet level
+def process(shard_paths: list[str], out_path: str):
     spark = SparkSession.builder \
         .appName('unit7_ingest_pushshift') \
         .master('local[*]') \
@@ -108,19 +111,19 @@ def ingest(out_path: str, cache_dir: str, skip_download: bool):
         .getOrCreate()
     spark.sparkContext.setLogLevel('WARN')
 
+    print(f'\nReading {len(shard_paths)} shards with Spark...')
     df = spark.read.parquet(*shard_paths)
 
-    print('Raw schema:')
+    print('Schema:')
     df.printSchema()
-    print(f'Raw shard count (before filter): {df.count():,}')
 
-    # 3. Filter: target subreddits, min score, no stock photo domains
+    # Filter
     df = df.filter(F.lower(F.col('subreddit')).isin(SUBREDDITS))
     df = df.filter(F.col('score') >= SCORE_THRESHOLD)
     for domain in BLOCKED_DOMAINS:
         df = df.filter(~F.col('url').contains(domain))
 
-    # 4. Select + derive columns
+    # Select + derive
     df = (
         df
         .select(
@@ -145,16 +148,11 @@ def ingest(out_path: str, cache_dir: str, skip_download: bool):
     )
 
     total = df.count()
-    print(f'\nFiltered: {total:,} posts across {len(SUBREDDITS)} subreddits')
+    print(f'\nFiltered: {total:,} posts')
 
-    # 5. Stats
     print('\nPer-subreddit breakdown:')
     df.groupBy('subreddit') \
-      .agg(
-          F.count('*').alias('posts'),
-          F.round(F.avg('score'), 1).alias('avg_score'),
-          F.max('score').alias('max_score'),
-      ) \
+      .agg(F.count('*').alias('posts'), F.round(F.avg('score'), 1).alias('avg_score')) \
       .orderBy(F.desc('posts')) \
       .show(30, truncate=False)
 
@@ -167,26 +165,49 @@ def ingest(out_path: str, cache_dir: str, skip_download: bool):
         F.max('score').alias('max'),
     ).show()
 
-    # 6. Write
     Path(out_path).mkdir(parents=True, exist_ok=True)
-    print(f'\nWriting to {out_path}/ ...')
+    print(f'Writing to {out_path}/ ...')
     df.write.mode('overwrite').partitionBy('age_bucket').parquet(out_path)
-
-    print(f'Done. {total:,} posts written to {out_path}/')
+    print(f'Done. {total:,} posts written.')
     spark.stop()
 
 
+# ── Main ──────────────────────────────────────────────────────────────────────
+
 def main():
     parser = argparse.ArgumentParser(description='Ingest Pushshift Reddit archive for UNIT-7 corpus')
-    parser.add_argument('--out',           default=DEFAULT_OUT,
-                        help=f'Output parquet directory (default: {DEFAULT_OUT})')
-    parser.add_argument('--cache-dir',     default=CACHE_DIR,
-                        help=f'Local dir to store downloaded shards (default: {CACHE_DIR})')
+    parser.add_argument('--out',           default=DEFAULT_OUT)
+    parser.add_argument('--cache-dir',     default=CACHE_DIR)
+    parser.add_argument('--min-year',      type=int, default=DEFAULT_MIN_YEAR,
+                        help=f'Oldest year to download (default: {DEFAULT_MIN_YEAR})')
+    parser.add_argument('--max-year',      type=int, default=DEFAULT_MAX_YEAR,
+                        help=f'Newest year to download (default: {DEFAULT_MAX_YEAR})')
     parser.add_argument('--skip-download', action='store_true',
                         help='Skip download, use already-cached shards in --cache-dir')
     args = parser.parse_args()
 
-    ingest(args.out, args.cache_dir, args.skip_download)
+    print(f'Dataset     : {HF_REPO}')
+    print(f'Year range  : {args.min_year}–{args.max_year}')
+    print(f'Subreddits  : {len(SUBREDDITS)}')
+    print(f'Cache dir   : {args.cache_dir}')
+    print(f'Output      : {args.out}')
+    print()
+
+    if args.skip_download:
+        shard_paths = sorted(str(p) for p in Path(args.cache_dir).glob('*.parquet'))
+        if not shard_paths:
+            print(f'ERROR: no parquet files in {args.cache_dir}')
+            sys.exit(1)
+        print(f'Using {len(shard_paths)} cached shards (--skip-download)')
+    else:
+        filenames = list_shards(args.min_year, args.max_year)
+        if not filenames:
+            print('No shards matched the year range.')
+            sys.exit(1)
+        print(f'\nDownloading {len(filenames)} shards (skips cached):')
+        shard_paths = download_shards(filenames, args.cache_dir)
+
+    process(shard_paths, args.out)
 
 
 if __name__ == '__main__':
