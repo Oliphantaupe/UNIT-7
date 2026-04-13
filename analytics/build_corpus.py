@@ -215,54 +215,51 @@ def merge_extended(scraped_out: str, extended_path: str, full_out: str, db_path:
     Merge the live-scraped corpus with the Pushshift extended corpus into
     data/parquet/corpus_full/ — the unified big data layer.
 
+    Uses pandas for the merge (faster than Spark for local 1M-row operation —
+    avoids shuffle overhead and repeated DAG re-execution). Spark is used
+    upstream (ingest_pushshift.py) for the heavy filtering pass.
+
     Reads:
       scraped_out    — data/parquet/corpus.parquet  (21k live-scraped posts)
       extended_path  — data/parquet/corpus_extended  (Pushshift posts)
     Writes:
-      full_out       — data/parquet/corpus_full     (merged, deduplicated)
+      full_out       — data/parquet/corpus_full/part-00000.parquet
       db_path        — SQLite corpus table (replaced with full merged set)
     """
-    spark = SparkSession.builder \
-        .appName('unit7_corpus_merge') \
-        .master('local[*]') \
-        .getOrCreate()
-    spark.sparkContext.setLogLevel('WARN')
+    cols = ['id', 'subreddit', 'title', 'score', 'created_utc']
 
     print(f'Reading scraped corpus   : {scraped_out}')
-    scraped = spark.read.parquet(scraped_out).select('id', 'subreddit', 'title', 'score', 'created_utc')
+    scraped = pd.read_parquet(scraped_out, columns=cols)
+    print(f'  {len(scraped):,} posts')
 
     print(f'Reading extended corpus  : {extended_path}')
-    extended = spark.read.parquet(extended_path).select('id', 'subreddit', 'title', 'score', 'created_utc')
+    extended = pd.read_parquet(extended_path, columns=cols)
+    print(f'  {len(extended):,} posts')
 
-    from pyspark.sql import functions as F
-
-    merged = scraped.union(extended).dropDuplicates(['id'])
-    total = merged.count()
+    print(f'Merging and deduplicating...')
+    merged = pd.concat([scraped, extended], ignore_index=True)
+    merged = merged.drop_duplicates(subset='id').reset_index(drop=True)
+    total = len(merged)
     print(f'Merged: {total:,} unique posts')
 
     print(f'\nPer-subreddit breakdown:')
-    merged.groupBy('subreddit') \
-          .agg(F.count('*').alias('posts'), F.round(F.avg('score'), 1).alias('avg_score')) \
-          .orderBy(F.desc('posts')) \
-          .show(30, truncate=False)
+    breakdown = merged.groupby('subreddit').agg(
+        posts=('id', 'count'),
+        avg_score=('score', 'mean')
+    ).sort_values('posts', ascending=False)
+    breakdown['avg_score'] = breakdown['avg_score'].round(1)
+    print(breakdown.to_string())
 
-    # Convert to pandas — Spark write requires winutils on Windows
-    print(f'Converting to pandas...')
-    pdf = merged.toPandas()
-    spark.stop()
-
-    # Write corpus_full with pyarrow (no winutils needed)
-    print(f'Writing corpus_full      : {full_out}')
+    print(f'\nWriting corpus_full      : {full_out}')
     Path(full_out).mkdir(parents=True, exist_ok=True)
-    pdf.to_parquet(str(Path(full_out) / 'part-00000.parquet'), index=False)
+    merged.to_parquet(str(Path(full_out) / 'part-00000.parquet'), index=False)
 
-    # Update SQLite corpus table
     print(f'Updating SQLite corpus table: {db_path}')
     conn = sqlite3.connect(db_path)
     conn.execute("DELETE FROM corpus")
     conn.executemany(
         "INSERT OR IGNORE INTO corpus (id, subreddit, title, score, created_utc) VALUES (?,?,?,?,?)",
-        pdf[['id', 'subreddit', 'title', 'score', 'created_utc']].itertuples(index=False, name=None)
+        merged[cols].itertuples(index=False, name=None)
     )
     conn.commit()
     conn.close()
