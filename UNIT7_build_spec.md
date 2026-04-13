@@ -98,8 +98,8 @@ UNIT-7/
 │
 ├── analytics/                           # Big Data school project — never deployed
 │   ├── requirements-analytics.txt       # Analytics deps (pyspark, sentence-transformers, etc.)
-│   ├── build_corpus.py                  # Scrapes 28 subreddits → corpus.parquet + SQLite; --merge-extended flag
-│   ├── ingest_pushshift.py              # Streams HuggingFace Pushshift archive → corpus_extended/ parquet
+│   ├── ingest_reddit.py                 # Scrapes 28 subreddits via Reddit public JSON → corpus_extended/
+│   ├── build_corpus.py                  # Merges corpus_extended + live posts → corpus_full/ + SQLite
 │   ├── build_embeddings.py              # Sentence-transformer embeddings + FAISS → corpus_neighbors
 │   ├── seed_entities.py                 # Pre-seed entity table with corpus-biased knowledge
 │   ├── notebook_poc.ipynb               # Databricks PySpark PoC — subreddit analysis + corpus ML (sections 1–7)
@@ -112,9 +112,8 @@ UNIT-7/
 │
 ├── data/
 │   └── parquet/
-│       ├── corpus.parquet               # Live-scraped corpus (21,544 posts)
-│       ├── corpus_extended/             # Pushshift archive filtered to 28 subs (500k–2M posts)
-│       ├── corpus_full/                 # Merged corpus (corpus + corpus_extended, deduplicated)
+│       ├── corpus_extended/             # Reddit-scraped corpus (all listing types, no media filter)
+│       ├── corpus_full/                 # Merged corpus (corpus_extended deduplicated)
 │       └── corpus_neighbors/            # FAISS top-5 neighbors per post (Spark parquet)
 │
 └── dashboard/
@@ -463,8 +462,8 @@ Serving layer:  SQLite      → bot runtime (captions, entity brain, reply log)
 
 ### Corpus Pipeline ✅ complete
 
-1. **`analytics/build_corpus.py`** — scrapes 28 subreddits via Reddit public JSON API. 21,544 posts collected. Parquet written via PySpark (`SparkSession.write.parquet`). SQLite `corpus` table written in parallel for bot runtime. `--merge-extended` flag merges with Pushshift corpus into `corpus_full/`.
-2. **`analytics/ingest_pushshift.py`** — streams `fddemarco/pushshift-reddit` from HuggingFace (no account needed), filters to 28 target subreddits, score ≥ 10, deduplicates. Writes `data/parquet/corpus_extended/` partitioned by `age_bucket`. Expect 500k–2M posts.
+1. **`analytics/ingest_reddit.py`** — scrapes all 28 subreddits via Reddit public JSON API (no auth). Hits top/all, top/year, top/month, top/week, hot — up to 1000 posts per listing. No media filter (title + score only). ~100k posts, balanced across subs, current data. Writes `data/parquet/corpus_extended/`.
+2. **`analytics/build_corpus.py`** — `--merge-extended` flag reads `corpus_extended/`, deduplicates with pandas, writes `corpus_full/` and updates the SQLite `corpus` table for the dashboard.
 3. **`analytics/build_embeddings.py`** — reads corpus with PySpark, converts to pandas for `sentence-transformers/all-MiniLM-L6-v2` embedding + FAISS IndexFlatIP, writes `corpus_neighbors` to SQLite (bot runtime) and `data/parquet/corpus_neighbors/` via Spark (Databricks).
 4. **`analytics/seed_entities.py`** — pre-seeds entity table with corpus-biased knowledge of 63 entities. One-time run; live entity brain builds on top.
 
@@ -518,4 +517,4 @@ Hand-picked `music_canon` table with canonical IDs, titles, artists, vibe tags. 
 
 ---
 
-*Last updated: April 13 2026. Added Pushshift ingestion pipeline (`ingest_pushshift.py`) and `--merge-extended` merge step to `build_corpus.py`. Dashboard expanded to 9 tabs with full Corpus tab (stat cards, score distribution, temporal chart, subreddit breakdown, drill-down). Notebook section 7 added: corpus analysis + ML on full corpus. Lambda Architecture section added. Project structure updated to reflect `corpus_extended/`, `corpus_full/`, `corpus_neighbors/` parquet directories.*
+*Last updated: April 13 2026. Replaced Pushshift ingestion with `ingest_reddit.py` — Reddit public JSON, all listing types, no media filter, ~100k balanced posts across 28 subs, current data. Corpus pipeline: `ingest_reddit.py` → `corpus_extended/` → `build_corpus.py --merge-extended` → `corpus_full/` + SQLite. Dashboard has 9 tabs including Corpus tab. Notebook section 7: corpus analysis + ML.*
