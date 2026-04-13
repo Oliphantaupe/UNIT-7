@@ -31,6 +31,10 @@ from pathlib import Path
 
 import pandas as pd
 import requests
+from pyspark.sql import SparkSession
+from pyspark.sql.types import (
+    StructType, StructField, StringType, IntegerType, LongType, DoubleType
+)
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
@@ -269,16 +273,36 @@ def main():
             conn.close()
         sys.exit(1)
 
-    # Write parquet — always reflects full DB state
+    # Build pandas DataFrame — full DB state if available, else current run
     if conn:
-        df = pd.read_sql('SELECT * FROM corpus', conn)
+        pdf = pd.read_sql('SELECT * FROM corpus', conn)
     else:
-        df = pd.DataFrame(all_rows).drop_duplicates(subset='id')
+        pdf = pd.DataFrame(all_rows).drop_duplicates(subset='id')
 
+    # Write parquet with Spark
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(out_path, index=False)
-    print(f'parquet written: {out_path} ({len(df)} rows total)')
+
+    schema = StructType([
+        StructField('id',          StringType(),  True),
+        StructField('subreddit',   StringType(),  True),
+        StructField('title',       StringType(),  True),
+        StructField('score',       DoubleType(),  True),
+        StructField('created_utc', LongType(),    True),
+    ])
+
+    spark = SparkSession.builder \
+        .appName('unit7_corpus_builder') \
+        .master('local[*]') \
+        .getOrCreate()
+    spark.sparkContext.setLogLevel('WARN')
+
+    df = spark.createDataFrame(pdf[['id', 'subreddit', 'title', 'score', 'created_utc']], schema=schema)
+    df.write.mode('overwrite').parquet(str(out_path))
+    total = df.count()
+    spark.stop()
+
+    print(f'parquet written: {out_path} ({total} rows total)')
 
     # Distribution — full picture from DB
     if conn:

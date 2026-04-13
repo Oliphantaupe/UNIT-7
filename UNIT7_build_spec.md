@@ -441,8 +441,8 @@ Project subject validated. Three deliverables:
 
 ### Corpus Pipeline ✅ complete
 
-1. **`analytics/build_corpus.py`** — scrapes 28 subreddits via Reddit public JSON API. 21,544 posts collected. Output: `data/parquet/corpus.parquet` + `corpus` SQLite table.
-2. **`analytics/build_embeddings.py`** — embeds all titles with `sentence-transformers/all-MiniLM-L6-v2`, builds FAISS IndexFlatIP, precomputes top-5 neighbors per post. Output: `corpus_neighbors` SQLite table + `data/faiss_index.bin`.
+1. **`analytics/build_corpus.py`** — scrapes 28 subreddits via Reddit public JSON API. 21,544 posts collected. Parquet written via PySpark (`SparkSession.write.parquet`). SQLite `corpus` table written in parallel for bot runtime.
+2. **`analytics/build_embeddings.py`** — reads corpus with PySpark, converts to pandas for `sentence-transformers/all-MiniLM-L6-v2` embedding + FAISS IndexFlatIP, writes `corpus_neighbors` to SQLite (bot runtime) and `data/parquet/corpus_neighbors/` via Spark (Databricks).
 3. **`analytics/seed_entities.py`** — pre-seeds entity table with corpus-biased knowledge of 63 entities. One-time run; live entity brain builds on top.
 
 Note: `generate_training_data.py` and `finetune.py` were used to produce the Phi-3.5 Mini LoRA checkpoint (now removed). The fine-tuning pipeline is complete but the model is no longer used — Render is CPU-only and Gemini handles all generation directly.
@@ -451,7 +451,7 @@ Note: `generate_training_data.py` and `finetune.py` were used to produce the Phi
 - `analytics/notebook_poc.ipynb` on Databricks Community Edition
 - PySpark analysis: subreddit score distributions, caption patterns, post timing, observation growth
 - ML bonus: Linear Regression + Random Forest to predict post engagement from subreddit + age
-- `analytics/export.py` — exports posts/observations/seen_ids to Parquet for Databricks upload
+- `analytics/export.py` — exports posts/observations/seen_ids to Parquet via PySpark for Databricks upload
 - `dashboard/app.py` — Streamlit: post volume over time, content type mix, subreddit stats, observation timeline, post history
 
 ### Data Engineering (due May 10) ✓ written
@@ -493,4 +493,4 @@ Hand-picked `music_canon` table with canonical IDs, titles, artists, vibe tags. 
 
 ---
 
-*Last updated: April 12 2026. Reddit image posts removed — all Reddit content is now video-only (`reddit_video`). `cursed_image` content type replaced throughout. `generate_caption_for_image` deleted; `generate_caption_for_video` renamed to `generate_caption`; `identify_entities_in_image` renamed to `identify_entities`. `find_meme` always video-priority, no image fallback. `FORCE_VIDEO` env var removed. CONTENT_WEIGHTS updated to 75/15/10 (reddit_video/thought_card/system_log). thought_card prompt hardened against image-narrator drift.*
+*Last updated: April 13 2026. Reddit image posts removed — all Reddit content is now video-only (`reddit_video`). `cursed_image` content type replaced throughout. `generate_caption_for_image` deleted; `generate_caption_for_video` renamed to `generate_caption`; `identify_entities_in_image` renamed to `identify_entities`. `find_meme` always video-priority, no image fallback. `FORCE_VIDEO` env var removed. CONTENT_WEIGHTS updated to 75/15/10 (reddit_video/thought_card/system_log). thought_card prompt hardened against image-narrator drift.*

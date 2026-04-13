@@ -27,6 +27,10 @@ from pathlib import Path
 import faiss
 import numpy as np
 import pandas as pd
+from pyspark.sql import SparkSession
+from pyspark.sql.types import (
+    StructType, StructField, StringType, FloatType
+)
 from sentence_transformers import SentenceTransformer
 
 DEFAULT_CORPUS = 'data/parquet/corpus.parquet'
@@ -114,10 +118,16 @@ def main():
                         help='Embedding batch size (default: 256, increase for GPU)')
     args = parser.parse_args()
 
-    # Load corpus
+    # Load corpus with Spark
     print(f'loading corpus from {args.corpus}...')
-    df = pd.read_parquet(args.corpus)
-    df = df.dropna(subset=['title']).reset_index(drop=True)
+    spark = SparkSession.builder \
+        .appName('unit7_build_embeddings') \
+        .master('local[*]') \
+        .getOrCreate()
+    spark.sparkContext.setLogLevel('WARN')
+
+    sdf = spark.read.parquet(args.corpus).dropna(subset=['title'])
+    df = sdf.select('id', 'title', 'subreddit').toPandas().reset_index(drop=True)
     print(f'{len(df)} posts loaded')
 
     ids        = df['id'].tolist()
@@ -141,8 +151,30 @@ def main():
     # Search neighbors
     scores, indices = search_neighbors(index, embeddings, N_NEIGHBORS)
 
-    # Write to SQLite
+    # Write to SQLite (bot runtime)
     write_neighbors(args.db, ids, titles, subreddits, scores, indices)
+
+    # Write neighbors as Parquet with Spark (Databricks analytics)
+    neighbors_path = Path(args.corpus).parent / 'corpus_neighbors'
+    neighbor_schema = StructType([
+        StructField('post_id',             StringType(), True),
+        StructField('neighbor_titles',     StringType(), True),
+        StructField('neighbor_subreddits', StringType(), True),
+        StructField('similarity_scores',   StringType(), True),
+    ])
+    neighbor_rows = [
+        (
+            ids[i],
+            json.dumps([titles[j] for j in indices[i]]),
+            json.dumps([subreddits[j] for j in indices[i]]),
+            json.dumps([round(float(scores[i][k]), 4) for k in range(len(indices[i]))]),
+        )
+        for i in range(len(ids))
+    ]
+    sdf_neighbors = spark.createDataFrame(neighbor_rows, schema=neighbor_schema)
+    sdf_neighbors.write.mode('overwrite').parquet(str(neighbors_path))
+    print(f'neighbors parquet written: {neighbors_path}/')
+    spark.stop()
 
     # Sanity check — print a few examples
     print()
