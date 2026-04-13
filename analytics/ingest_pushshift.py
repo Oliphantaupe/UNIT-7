@@ -46,8 +46,6 @@ SUBREDDITS = [s.lower() for s in [
 ]]
 
 SCORE_THRESHOLD = 10
-BLOCKED_DOMAINS = {'alamy.com', 'gettyimages.com', 'shutterstock.com',
-                   'istockphoto.com', 'dreamstime.com'}
 
 HF_REPO     = 'fddemarco/pushshift-reddit'
 CACHE_DIR   = 'data/pushshift_cache'
@@ -117,11 +115,9 @@ def process(shard_paths: list[str], out_path: str):
     print('Schema:')
     df.printSchema()
 
-    # Filter
+    # Filter — dataset has no url column; subreddit + score is sufficient
     df = df.filter(F.lower(F.col('subreddit')).isin(SUBREDDITS))
     df = df.filter(F.col('score') >= SCORE_THRESHOLD)
-    for domain in BLOCKED_DOMAINS:
-        df = df.filter(~F.col('url').contains(domain))
 
     # Select + derive
     df = (
@@ -133,7 +129,6 @@ def process(shard_paths: list[str], out_path: str):
             F.col('score').cast('double'),
             F.col('num_comments').cast('int'),
             F.col('created_utc').cast('long'),
-            F.col('url').cast('string'),
         )
         .dropDuplicates(['id'])
         .withColumn('unit7_score', F.col('score') + (F.col('num_comments') * 2))
