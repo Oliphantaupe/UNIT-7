@@ -234,34 +234,39 @@ def merge_extended(scraped_out: str, extended_path: str, full_out: str, db_path:
     print(f'Reading extended corpus  : {extended_path}')
     extended = spark.read.parquet(extended_path).select('id', 'subreddit', 'title', 'score', 'created_utc')
 
+    from pyspark.sql import functions as F
+
     merged = scraped.union(extended).dropDuplicates(['id'])
     total = merged.count()
     print(f'Merged: {total:,} unique posts')
 
-    print(f'Writing corpus_full      : {full_out}')
-    Path(full_out).mkdir(parents=True, exist_ok=True)
-    merged.write.mode('overwrite').parquet(full_out)
-
     print(f'\nPer-subreddit breakdown:')
-    from pyspark.sql import functions as F
     merged.groupBy('subreddit') \
           .agg(F.count('*').alias('posts'), F.round(F.avg('score'), 1).alias('avg_score')) \
           .orderBy(F.desc('posts')) \
           .show(30, truncate=False)
 
-    # Update SQLite corpus table with the full merged set
-    print(f'Updating SQLite corpus table: {db_path}')
+    # Convert to pandas — Spark write requires winutils on Windows
+    print(f'Converting to pandas...')
     pdf = merged.toPandas()
+    spark.stop()
+
+    # Write corpus_full with pyarrow (no winutils needed)
+    print(f'Writing corpus_full      : {full_out}')
+    Path(full_out).mkdir(parents=True, exist_ok=True)
+    pdf.to_parquet(str(Path(full_out) / 'part-00000.parquet'), index=False)
+
+    # Update SQLite corpus table
+    print(f'Updating SQLite corpus table: {db_path}')
     conn = sqlite3.connect(db_path)
     conn.execute("DELETE FROM corpus")
     conn.executemany(
         "INSERT OR IGNORE INTO corpus (id, subreddit, title, score, created_utc) VALUES (?,?,?,?,?)",
-        [(r.id, r.subreddit, r.title, r.score, r.created_utc) for r in merged.collect()]
+        pdf[['id', 'subreddit', 'title', 'score', 'created_utc']].itertuples(index=False, name=None)
     )
     conn.commit()
     conn.close()
 
-    spark.stop()
     print(f'\nDone. corpus_full has {total:,} posts.')
 
 
