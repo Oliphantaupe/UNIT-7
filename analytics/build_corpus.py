@@ -212,21 +212,31 @@ def get_db_counts(conn):
 
 def merge_extended(scraped_out: str, extended_path: str, full_out: str, db_path: str):
     """
-    Promote corpus_extended (from ingest_reddit.py) into corpus_full + SQLite.
+    Promote corpus_extended (from ingest_pushshift.py / ingest_reddit.py) into
+    corpus_full + SQLite.
 
     Reads:
-      extended_path  — data/parquet/corpus_extended  (Reddit-scraped, all listing types)
+      extended_path  — data/parquet/corpus_extended
     Writes:
       full_out       — data/parquet/corpus_full/part-00000.parquet
       db_path        — SQLite corpus table (replaced with full set)
     """
-    cols = ['id', 'subreddit', 'title', 'score', 'created_utc']
+    # Full parquet keeps all columns; SQLite only stores what the dashboard needs
+    db_cols    = ['id', 'subreddit', 'title', 'score', 'created_utc']
+    extra_cols = ['selftext', 'num_comments', 'domain', 'url']
 
     print(f'Reading corpus_extended  : {extended_path}')
-    merged = pd.read_parquet(extended_path, columns=cols)
+    merged = pd.read_parquet(extended_path)
+
+    # Add any missing columns (e.g. when source is Reddit API only)
+    for col in extra_cols:
+        if col not in merged.columns:
+            merged[col] = ''
+
     merged = merged.drop_duplicates(subset='id').reset_index(drop=True)
     total = len(merged)
-    print(f'  {total:,} unique posts')
+    size_gb = merged.memory_usage(deep=True).sum() / 1e9
+    print(f'  {total:,} unique posts  ({size_gb:.2f} GB in memory)')
 
     print(f'\nPer-subreddit breakdown:')
     breakdown = merged.groupby('subreddit').agg(
@@ -238,19 +248,22 @@ def merge_extended(scraped_out: str, extended_path: str, full_out: str, db_path:
 
     print(f'\nWriting corpus_full      : {full_out}')
     Path(full_out).mkdir(parents=True, exist_ok=True)
-    merged.to_parquet(str(Path(full_out) / 'part-00000.parquet'), index=False)
+    out_file = str(Path(full_out) / 'part-00000.parquet')
+    merged.to_parquet(out_file, index=False, compression=None)
+    file_gb = Path(out_file).stat().st_size / 1e9
+    print(f'  written: {file_gb:.2f} GB')
 
     print(f'Updating SQLite corpus table: {db_path}')
     conn = sqlite3.connect(db_path)
     conn.execute("DELETE FROM corpus")
     conn.executemany(
         "INSERT OR IGNORE INTO corpus (id, subreddit, title, score, created_utc) VALUES (?,?,?,?,?)",
-        merged[cols].itertuples(index=False, name=None)
+        merged[db_cols].itertuples(index=False, name=None)
     )
     conn.commit()
     conn.close()
 
-    print(f'\nDone. corpus_full has {total:,} posts.')
+    print(f'\nDone. corpus_full has {total:,} posts ({file_gb:.2f} GB on disk).')
 
 
 def main():

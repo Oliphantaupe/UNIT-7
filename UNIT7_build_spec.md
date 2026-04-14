@@ -98,8 +98,9 @@ UNIT-7/
 │
 ├── analytics/                           # Big Data school project — never deployed
 │   ├── requirements-analytics.txt       # Analytics deps (pyspark, sentence-transformers, etc.)
-│   ├── ingest_reddit.py                 # Scrapes 28 subreddits via Reddit public JSON → corpus_extended/
-│   ├── build_corpus.py                  # Merges corpus_extended + live posts → corpus_full/ + SQLite
+│   ├── ingest_pushshift.py              # Downloads Pushshift 2016–2018 shards from HuggingFace → corpus_extended/
+│   ├── ingest_reddit.py                 # Scrapes 28 subreddits via Reddit public JSON → corpus_extended/ (recent)
+│   ├── build_corpus.py                  # Promotes corpus_extended → corpus_full/ + SQLite corpus table
 │   ├── build_embeddings.py              # Sentence-transformer embeddings + FAISS → corpus_neighbors
 │   ├── seed_entities.py                 # Pre-seed entity table with corpus-biased knowledge
 │   ├── notebook_poc.ipynb               # Databricks PySpark PoC — subreddit analysis + corpus ML (sections 1–7)
@@ -112,8 +113,8 @@ UNIT-7/
 │
 ├── data/
 │   └── parquet/
-│       ├── corpus_extended/             # Reddit-scraped corpus (all listing types, no media filter)
-│       ├── corpus_full/                 # Merged corpus (corpus_extended deduplicated)
+│       ├── corpus_extended/             # Combined corpus: Pushshift historical + Reddit API recent
+│       ├── corpus_full/                 # Promoted corpus (corpus_extended deduplicated, uncompressed)
 │       └── corpus_neighbors/            # FAISS top-5 neighbors per post (Spark parquet)
 │
 └── dashboard/
@@ -449,8 +450,8 @@ Project subject validated. Three deliverables.
 ### Lambda Architecture
 
 ```
-Batch layer:    ingest_pushshift.py + build_corpus.py --merge-extended
-                  → data/parquet/corpus_full/   (500k–2M posts, Pushshift 2005-2022 + live-scraped)
+Batch layer:    ingest_pushshift.py + ingest_reddit.py + build_corpus.py --merge-extended
+                  → data/parquet/corpus_full/   (1.2M posts, ~0.45 GB, 59 subreddits)
 
 Speed layer:    streaming/producer.py → Kafka → streaming/consumer.py
                   → content_pool (SQLite)        (real-time Reddit ingest, local Docker only)
@@ -462,8 +463,9 @@ Serving layer:  SQLite      → bot runtime (captions, entity brain, reply log)
 
 ### Corpus Pipeline ✅ complete
 
-1. **`analytics/ingest_reddit.py`** — scrapes all 28 subreddits via Reddit public JSON API (no auth). Hits top/all, top/year, top/month, top/week, hot — up to 1000 posts per listing. No media filter (title + score only). ~100k posts, balanced across subs, current data. Writes `data/parquet/corpus_extended/`.
-2. **`analytics/build_corpus.py`** — `--merge-extended` flag reads `corpus_extended/`, deduplicates with pandas, writes `corpus_full/` and updates the SQLite `corpus` table for the dashboard.
+1. **`analytics/ingest_pushshift.py`** — downloads the full 2016–2018 Pushshift Reddit archive from HuggingFace (`fddemarco/pushshift-reddit`). Processes 36 monthly shards (~54 GB raw), filters to 59 internet-culture subreddits, keeps top-50k posts by score per subreddit. Columns: `id`, `subreddit`, `title`, `selftext`, `score`, `num_comments`, `created_utc`, `domain`, `url`. Writes `data/parquet/corpus_extended/`. Raw shards cached in `data/pushshift_cache/` (not committed).
+2. **`analytics/ingest_reddit.py`** — scrapes the same 28 UNIT-7 core subreddits via Reddit public JSON API (no auth). Hits top/all, top/year, top/month, top/week, hot — up to 1000 posts per listing. Provides recent posts (2019+) that the Pushshift archive doesn't cover. Writes `data/parquet/corpus_extended/` (run before `--merge-reddit` in ingest_pushshift.py).
+3. **`analytics/build_corpus.py`** — `--merge-extended` flag reads `corpus_extended/`, deduplicates with pandas, writes `corpus_full/` (uncompressed parquet) and updates the SQLite `corpus` table for the dashboard.
 3. **`analytics/build_embeddings.py`** — reads corpus with PySpark, converts to pandas for `sentence-transformers/all-MiniLM-L6-v2` embedding + FAISS IndexFlatIP, writes `corpus_neighbors` to SQLite (bot runtime) and `data/parquet/corpus_neighbors/` via Spark (Databricks).
 4. **`analytics/seed_entities.py`** — pre-seeds entity table with corpus-biased knowledge of 63 entities. One-time run; live entity brain builds on top.
 
@@ -517,4 +519,4 @@ Hand-picked `music_canon` table with canonical IDs, titles, artists, vibe tags. 
 
 ---
 
-*Last updated: April 13 2026. Replaced Pushshift ingestion with `ingest_reddit.py` — Reddit public JSON, all listing types, no media filter, ~100k balanced posts across 28 subs, current data. Corpus pipeline: `ingest_reddit.py` → `corpus_extended/` → `build_corpus.py --merge-extended` → `corpus_full/` + SQLite. Dashboard has 9 tabs including Corpus tab. Notebook section 7: corpus analysis + ML.*
+*Last updated: April 14 2026. Corpus pipeline rebuilt: `ingest_pushshift.py` (Pushshift 2016–2018, ~54 GB raw → 1.2M filtered posts across 59 subreddits, top-50k by score per sub) + `ingest_reddit.py` (recent posts via Reddit public JSON) → `corpus_extended/` → `build_corpus.py --merge-extended` → `corpus_full/` (uncompressed) + SQLite. Dashboard Corpus tab and notebook section 7 unchanged.*
