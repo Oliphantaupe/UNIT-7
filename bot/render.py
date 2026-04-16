@@ -3,9 +3,8 @@ import os
 import tempfile
 import textwrap
 
-import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from moviepy.editor import CompositeVideoClip, ImageClip, VideoFileClip
+from moviepy.editor import ImageClip, VideoFileClip
 
 MAX_IMAGE_PX = 1080  # cap source images before feeding to moviepy
 
@@ -135,36 +134,6 @@ def make_thumbnail(content_type):
     return path
 
 
-def _make_overlay(w, h, post_title=None):
-    """
-    RGBA overlay: semi-transparent title bar at top + UNIT-7 badge bottom-right.
-    post_title is the original Reddit post title; pass None to skip the title bar.
-    """
-    overlay = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-
-    font_title = _load_font(max(16, w // 54))
-
-    if post_title:
-        bar_h = int(font_title.size * 2.8)
-        draw.rectangle([(0, 0), (w, bar_h)], fill=(0, 0, 0, 168))
-        label = post_title.lower()
-        max_chars = max(20, (w - 48) // max(1, int(draw.textlength('a', font=font_title))))
-        if len(label) > max_chars:
-            label = label[:max_chars - 1] + '…'
-        draw.text((24, bar_h // 2), f'> {label}', fill=(210, 210, 210, 230),
-                  font=font_title, anchor='lm')
-
-    return overlay
-
-
-def _composite_overlay(img: Image.Image, post_title=None) -> Image.Image:
-    """Composite the UNIT-7 overlay onto a PIL image. Returns RGB."""
-    base = img.convert('RGBA')
-    overlay = _make_overlay(*base.size, post_title=post_title)
-    return Image.alpha_composite(base, overlay).convert('RGB')
-
-
 def extract_video_frames(video_path, count=8):
     """
     Extract `count` evenly-spaced frames from a video as PIL Images.
@@ -230,16 +199,6 @@ def process_video_reel(video_path, post_title=None, max_duration=30):
 
     clip = clip.resize((1080, 1920))
 
-    # Composite UNIT-7 overlay (title bar + signature)
-    overlay_img = _make_overlay(1080, 1920, post_title=post_title)
-    overlay_arr = np.array(overlay_img)
-    rgb   = overlay_arr[:, :, :3]
-    alpha = overlay_arr[:, :, 3] / 255.0
-    overlay_clip = ImageClip(rgb, duration=clip.duration)
-    mask_clip    = ImageClip(alpha, ismask=True, duration=clip.duration)
-    overlay_clip = overlay_clip.set_mask(mask_clip)
-    clip = CompositeVideoClip([clip, overlay_clip])
-
     out_path = os.path.join(tempfile.gettempdir(), 'reddit_reel.mp4')
     clip.write_videofile(
         out_path, fps=24, codec='libx264', audio_codec='aac',
@@ -257,8 +216,6 @@ def make_reel(image_path, post_title=None, duration=6):
     # Cap resolution to avoid OOM on large source images
     if max(img.size) > MAX_IMAGE_PX:
         img.thumbnail((MAX_IMAGE_PX, MAX_IMAGE_PX), Image.LANCZOS)
-
-    img = _composite_overlay(img, post_title=post_title)
 
     tmp = tempfile.NamedTemporaryFile(suffix='.jpg', delete=False)
     img.save(tmp.name, quality=90)

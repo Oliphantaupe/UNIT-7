@@ -94,6 +94,7 @@ UNIT-7/
 ├── data/
 │   ├── parquet/
 │   │   └── corpus.parquet               # Full corpus export (21,544 posts)
+│   ├── predictor.pkl                    # Model metadata: feature importances + metrics (not full Spark model)
 │   └── faiss_index.bin                  # Precomputed FAISS index for title embeddings
 │
 ├── analytics/                           # Big Data school project — never deployed
@@ -105,6 +106,7 @@ UNIT-7/
 │   ├── seed_entities.py                 # Pre-seed entity table with corpus-biased knowledge
 │   ├── notebook_poc.ipynb               # Databricks PySpark PoC — subreddit analysis + corpus ML (sections 1–7)
 │   ├── batch_refresh.py                 # Weekly Spark batch pool refresh → content_pool table
+│   ├── train_predictor.py               # PySpark MLlib GBTRegressor — post performance predictor
 │   ├── export.py                        # SQLite → Parquet export (for Databricks ingestion)
 │   └── streaming/
 │       ├── docker-compose.yml           # Local Kafka + Zookeeper
@@ -302,6 +304,16 @@ corpus (
     created_utc REAL
 )
 
+corpus_predictions (
+    id TEXT PRIMARY KEY,         -- Reddit post ID
+    subreddit TEXT,
+    title TEXT,
+    score REAL,
+    created_utc INTEGER,
+    actual_pct REAL,             -- Score percentile rank within subreddit (0–1)
+    predicted_pct REAL           -- GBTRegressor predicted percentile (0–1)
+)
+
 corpus_neighbors (
     post_id TEXT PRIMARY KEY,
     neighbor_titles TEXT,        -- JSON array of 5 titles
@@ -469,6 +481,8 @@ Serving layer:  SQLite      → bot runtime (captions, entity brain, reply log)
 3. **`analytics/build_embeddings.py`** — reads corpus with PySpark, converts to pandas for `sentence-transformers/all-MiniLM-L6-v2` embedding + FAISS IndexFlatIP, writes `corpus_neighbors` to SQLite (bot runtime) and `data/parquet/corpus_neighbors/` via Spark (Databricks).
 4. **`analytics/seed_entities.py`** — pre-seeds entity table with corpus-biased knowledge of 63 entities. One-time run; live entity brain builds on top.
 
+5. **`analytics/train_predictor.py`** — trains a post performance predictor on the corpus using **PySpark MLlib GBTRegressor** (gradient-boosted trees). Target: score percentile rank within subreddit (0–1). Features: title signals (length, word count, caps ratio, punctuation), post type, domain one-hot, temporal (hour/dow/month/year), subreddit identity (StringIndexer). Pipeline: `StringIndexer → VectorAssembler → GBTRegressor`. Writes predictions to SQLite `corpus_predictions` table (dashboard reads via LEFT JOIN). Saves feature importances + metrics to `data/predictor.pkl`.
+
 Note: `generate_training_data.py` and `finetune.py` were used to produce the Phi-3.5 Mini LoRA checkpoint (now removed). The fine-tuning pipeline is complete but the model is no longer used — Render is CPU-only and Gemini handles all generation directly.
 
 ### PoC + Dashboard (due April 19) ✓ written
@@ -519,4 +533,4 @@ Hand-picked `music_canon` table with canonical IDs, titles, artists, vibe tags. 
 
 ---
 
-*Last updated: April 14 2026. Corpus pipeline rebuilt: `ingest_pushshift.py` (Pushshift 2016–2018, ~54 GB raw → 1.2M filtered posts across 59 subreddits, top-50k by score per sub) + `ingest_reddit.py` (recent posts via Reddit public JSON) → `corpus_extended/` → `build_corpus.py --merge-extended` → `corpus_full/` (uncompressed) + SQLite. Dashboard Corpus tab and notebook section 7 unchanged.*
+*Last updated: April 16 2026. Added `train_predictor.py` — PySpark MLlib GBTRegressor trained on 1.28M-post corpus, predicts score percentile rank within subreddit. R²=0.079, MAE=0.244. Predictions written to SQLite `corpus_predictions` table for dashboard Corpus tab display.*

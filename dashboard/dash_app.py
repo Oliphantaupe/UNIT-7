@@ -37,6 +37,57 @@ def _val(sql, params=(), default=0):
         return default
 
 
+# ─── CONTENT STRENGTH ─────────────────────────────────────────────────────────
+# Estimates content quality based on how the Reddit post's score ranks within
+# its subreddit's corpus distribution. No ML — exact percentile math.
+# A post in the top 10% of its subreddit has proven it resonates with an
+# internet audience, which is the best proxy we have for Instagram performance.
+#
+# How it works:
+#   1. At first call, load all (subreddit, score) pairs from corpus into memory
+#      and sort them per subreddit (~1.2M rows, done once).
+#   2. For a given score, binary-search the sorted array to find its exact rank.
+#   3. rank / total = true percentile.
+
+import bisect
+
+_sub_scores: dict | None = None  # {subreddit: sorted list of scores}
+
+def _load_sub_scores() -> dict:
+    """Load sorted score arrays per subreddit from corpus. Runs once, cached."""
+    global _sub_scores
+    if _sub_scores is not None:
+        return _sub_scores
+    try:
+        with _conn() as conn:
+            rows = conn.execute(
+                "SELECT subreddit, score FROM corpus WHERE score IS NOT NULL ORDER BY subreddit, score"
+            ).fetchall()
+        result: dict = {}
+        for sub, score in rows:
+            if sub not in result:
+                result[sub] = []
+            result[sub].append(score)
+        _sub_scores = result
+    except Exception:
+        _sub_scores = {}
+    return _sub_scores
+
+
+def content_strength(reddit_score: float, subreddit: str) -> float | None:
+    """
+    Return the exact percentile rank (0–1) of this post's Reddit score within
+    its subreddit's corpus distribution, via binary search.
+    Returns None if the subreddit isn't in the corpus.
+    """
+    scores = _load_sub_scores()
+    arr = scores.get(subreddit)
+    if not arr:
+        return None
+    rank = bisect.bisect_right(arr, reddit_score)
+    return rank / len(arr)
+
+
 def load_posts(limit=None):
     suffix = f" LIMIT {limit}" if limit else ""
     rows = _rows(
@@ -538,6 +589,22 @@ def type_badge(post_type):
     label_map = {'reddit_video': 'VID', 'thought_card': 'THT', 'system_log': 'SYS', 'repost': 'RPT'}
     return html.Span(label_map.get(post_type, post_type[:3].upper()), className=cls_map.get(post_type, 'badge-repost'))
 
+def _strength_badge(strength: float | None):
+    """Small inline badge showing content strength percentile."""
+    if strength is None:
+        return html.Span()
+    pct   = round(strength * 100)
+    rank  = 100 - pct
+    color = C['green'] if pct >= 75 else (C['orange'] if pct >= 40 else C['red'])
+    label = f'top {rank}%' if rank > 0 else 'top 1%'
+    return html.Span(label, style={
+        'fontSize': '10px', 'padding': '2px 6px', 'borderRadius': '3px',
+        'color': color, 'backgroundColor': color + '18',
+        'border': f'1px solid {color}33', 'fontFamily': FONT_MONO,
+        'flexShrink': '0',
+    })
+
+
 def stat_card(icon_el, label, value, sub=None, color=C['cyan'], trend=None):
     trend_el = html.Span(
         f'+{trend}%' if trend >= 0 else f'{trend}%',
@@ -814,8 +881,12 @@ def _render_posts_grid(filter_type, search):
                 html.Div(style={'height': '1px', 'backgroundColor': BORDER, 'marginBottom': '10px'}),
                 html.Div([
                     html.Span(f'r/{p["subreddit"]}', style={'fontSize': '12px', 'color': S[400], 'fontWeight': '500'}),
-                    html.Span(f'{p["reddit_score"]:,} pts', style={'fontSize': '12px', 'color': C['green'], 'fontWeight': '500'}),
-                ], style={'display': 'flex', 'justifyContent': 'space-between', 'marginBottom': '6px'}) if p.get('subreddit') else html.Span(),
+                    html.Div([
+                        html.Span(f'{p["reddit_score"]:,} pts', style={'fontSize': '12px', 'color': C['green'], 'fontWeight': '500'}),
+                        *([_strength_badge(content_strength(p['reddit_score'], p['subreddit']))]
+                          if p.get('reddit_score') and p.get('subreddit') else []),
+                    ], style={'display': 'flex', 'alignItems': 'center', 'gap': '8px'}),
+                ], style={'display': 'flex', 'justifyContent': 'space-between', 'alignItems': 'center', 'marginBottom': '6px'}) if p.get('subreddit') else html.Span(),
                 html.Div([
                     html.Span(p['id'], style={'fontSize': '11px', 'color': S[600], 'fontFamily': FONT_MONO}),
                 ], style={'marginBottom': '2px'}),
@@ -1614,9 +1685,12 @@ def load_corpus_temporal():
 
 def load_corpus_top_posts(subreddit):
     return _rows(
-        "SELECT title, CAST(score AS INTEGER) as score, "
-        "strftime('%Y-%m-%d', datetime(created_utc,'unixepoch')) as date "
-        "FROM corpus WHERE subreddit = ? ORDER BY score DESC LIMIT 15",
+        "SELECT c.title, CAST(c.score AS INTEGER) as score, "
+        "strftime('%Y-%m-%d', datetime(c.created_utc,'unixepoch')) as date, "
+        "p.actual_pct, p.predicted_pct "
+        "FROM corpus c "
+        "LEFT JOIN corpus_predictions p ON c.id = p.id "
+        "WHERE c.subreddit = ? ORDER BY c.score DESC LIMIT 15",
         (subreddit,)
     )
 
@@ -1720,7 +1794,7 @@ def page_corpus():
         # Stat cards
         html.Div([
             stat_card(icon_trending(C['cyan'],   16), 'Total posts',    f'{corpus_count:,}',
-                      sub='top / hot / all listing types', color=C['cyan']),
+                      sub='pushshift 2016–2018 + reddit api', color=C['cyan']),
             stat_card(icon_brain(C['purple'],    16), 'Subreddits',     corpus_subs,
                       sub='absurdist / surreal / horror', color=C['purple']),
             stat_card(icon_activity(C['green'],  16), 'Year range',
@@ -1728,7 +1802,7 @@ def page_corpus():
                       sub='post creation dates', color=C['green']),
             stat_card(icon_eye(C['orange'],      16), 'Avg score',
                       f'{int(_val("SELECT ROUND(AVG(score),0) FROM corpus") or 0):,}',
-                      sub='upvotes + comments×2', color=C['orange']),
+                      sub='upvotes across all subs', color=C['orange']),
         ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(4, 1fr)',
                   'gap': '16px', 'marginBottom': '16px'}),
 
@@ -2041,23 +2115,52 @@ def update_corpus_top_posts(sub):
     rows = load_corpus_top_posts(sub)
     if not rows:
         return html.Div('No posts found.', style={'color': S[400], 'padding': '16px 0'})
+
+    has_preds = any(r.get('predicted_pct') is not None for r in rows)
+
+    def pct_badge(pct):
+        if pct is None:
+            return html.Td('—', style={'padding': '6px 12px', 'color': S[600], 'text-align': 'right'})
+        val  = round(pct * 100)
+        color = C['green'] if val >= 70 else ('#facc15' if val >= 40 else C['red'])
+        return html.Td(
+            html.Div([
+                html.Div(style={
+                    'width': f'{val}%', 'height': '4px',
+                    'backgroundColor': color, 'borderRadius': '2px',
+                }),
+                html.Span(f'top {100 - val}%', style={
+                    'fontSize': '10px', 'color': color,
+                    'fontFamily': 'monospace', 'marginTop': '2px',
+                    'display': 'block',
+                }),
+            ], style={'width': '80px'}),
+            style={'padding': '6px 12px', 'text-align': 'right'},
+        )
+
+    header_cells = [
+        html.Th('Title',     style={'text-align': 'left',  'padding': '6px 12px', 'color': S[400], 'font-weight': '500', 'border-bottom': f'1px solid {BORDER}'}),
+        html.Th('Score',     style={'text-align': 'right', 'padding': '6px 12px', 'color': S[400], 'font-weight': '500', 'border-bottom': f'1px solid {BORDER}'}),
+        html.Th('Date',      style={'text-align': 'right', 'padding': '6px 12px', 'color': S[400], 'font-weight': '500', 'border-bottom': f'1px solid {BORDER}'}),
+    ]
+    if has_preds:
+        header_cells.append(
+            html.Th('Predicted', style={'text-align': 'right', 'padding': '6px 12px', 'color': S[400], 'font-weight': '500', 'border-bottom': f'1px solid {BORDER}'})
+        )
+
+    body_rows = []
+    for r in rows:
+        cells = [
+            html.Td(r['title'], style={'padding': '6px 12px', 'color': S[200], 'max-width': '540px', 'overflow': 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap'}),
+            html.Td(f'{int(r["score"]):,}', style={'padding': '6px 12px', 'color': C['cyan'], 'text-align': 'right', 'fontFamily': 'monospace'}),
+            html.Td(r.get('date') or '—', style={'padding': '6px 12px', 'color': S[400], 'text-align': 'right'}),
+        ]
+        if has_preds:
+            cells.append(pct_badge(r.get('predicted_pct')))
+        body_rows.append(html.Tr(cells, style={'border-bottom': f'1px solid {BORDER}'}))
+
     return html.Table(
-        [html.Thead(html.Tr([
-            html.Th('Title',   style={'text-align': 'left', 'padding': '6px 12px', 'color': S[400], 'font-weight': '500', 'border-bottom': f'1px solid {BORDER}'}),
-            html.Th('Score',   style={'text-align': 'right', 'padding': '6px 12px', 'color': S[400], 'font-weight': '500', 'border-bottom': f'1px solid {BORDER}'}),
-            html.Th('Date',    style={'text-align': 'right', 'padding': '6px 12px', 'color': S[400], 'font-weight': '500', 'border-bottom': f'1px solid {BORDER}'}),
-        ]))] +
-        [html.Tbody([
-            html.Tr([
-                html.Td(r['title'], style={'padding': '6px 12px', 'color': S[200], 'max-width': '600px', 'overflow': 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap'}),
-                html.Td(f'{int(r["score"]):,}', style={'padding': '6px 12px', 'color': C['cyan'], 'text-align': 'right', 'font-family': 'monospace'}),
-                html.Td(
-                    datetime.utcfromtimestamp(r['created_utc']).strftime('%Y-%m-%d') if r.get('created_utc') else '—',
-                    style={'padding': '6px 12px', 'color': S[400], 'text-align': 'right'}
-                ),
-            ], style={'border-bottom': f'1px solid {BORDER}'})
-            for r in rows
-        ])],
+        [html.Thead(html.Tr(header_cells)), html.Tbody(body_rows)],
         style={'width': '100%', 'border-collapse': 'collapse', 'font-size': '13px'},
     )
 
