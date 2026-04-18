@@ -55,48 +55,46 @@ def _cached(key: str, fn, ttl: float | None = None):
 
 
 # ─── BOT RUNNER ───────────────────────────────────────────────────────────────
+_BOT_ROOT  = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # e:\UNIT-7
 _bot_lock  = threading.Lock()
 _bot_state = {'running': False, 'log': [], 'last_run': None, 'error': None}
 
 
-class _LogCapture:
-    """Redirect sys.stdout into _bot_state['log'] during a bot run."""
-    def __init__(self, orig):
-        self._orig = orig
-
-    def write(self, msg):
-        self._orig.write(msg)          # still show in terminal
-        if msg.strip():
-            with _bot_lock:
-                _bot_state['log'].append(msg.rstrip())
-
-    def flush(self):
-        self._orig.flush()
-
-
 def _bot_thread(replies_only: bool):
-    # import here so the dashboard process only pays the cost when run is triggered
-    from bot.core import run, run_replies
-    capture = _LogCapture(sys.stdout)
+    """Run main.py or reply.py as a subprocess and stream its stdout line-by-line."""
+    import subprocess
+    script = 'reply.py' if replies_only else 'main.py'
     with _bot_lock:
         _bot_state.update(running=True, log=[], error=None)
-    old_stdout = sys.stdout
-    sys.stdout = capture
     try:
-        run_replies() if replies_only else run()
+        proc = subprocess.Popen(
+            [sys.executable, '-u', script],   # -u = unbuffered stdout
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            cwd=_BOT_ROOT,
+        )
+        for raw in proc.stdout:
+            line = raw.rstrip()
+            if line:
+                with _bot_lock:
+                    _bot_state['log'].append(line)
+        proc.wait()
+        if proc.returncode != 0:
+            with _bot_lock:
+                _bot_state['error'] = f'exit code {proc.returncode}'
     except Exception as e:
         with _bot_lock:
             _bot_state['log'].append(f'ERROR: {e}')
             _bot_state['error'] = str(e)
     finally:
-        sys.stdout = old_stdout
         with _bot_lock:
             _bot_state['running'] = False
             _bot_state['last_run'] = datetime.utcnow().strftime('%d %b %H:%M UTC')
 
 
 def _start_bot(replies_only=False):
-    """Start the bot in a background thread if not already running."""
+    """Start the bot subprocess in a background thread if not already running."""
     with _bot_lock:
         if _bot_state['running']:
             return False
