@@ -1,8 +1,44 @@
 import os
 import random
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from bot import db, gemini, instagram, reddit, render
+
+
+def _safe_hashtags(caption, content_type, subreddit=None, entity_names=None):
+    try:
+        return gemini.generate_hashtags(
+            caption, content_type, subreddit=subreddit, entity_names=entity_names,
+        )
+    except Exception as e:
+        print(f"  hashtag generation failed, using fallback: {e}")
+        return instagram.HASHTAG_FALLBACKS.get(content_type, '#unit7')
+
+
+def _process_entities(entities, post_id, subreddit=None):
+    """Upsert extracted entities into the DB."""
+    for ent in entities:
+        name = ent.get('name', '').strip().lower()
+        etype = ent.get('type', 'thing')
+        context = ent.get('context', '')
+        if not name or not context:
+            continue
+        existing = db.get_entity(name)
+        if existing:
+            updated = gemini.update_entity_understanding(
+                name, existing['unit7_understanding'], context
+            )
+            entity_id = db.upsert_entity(name, etype, post_id, updated)
+            print(f"  entity updated: {name} (seen {existing['encounter_count'] + 1}x)")
+        else:
+            understanding = gemini.generate_first_entity_understanding(
+                name, etype, context, subreddit=subreddit
+            )
+            entity_id = db.upsert_entity(name, etype, post_id, understanding or context)
+            print(f"  entity logged: {name} ({etype})")
+        db.log_entity_encounter(entity_id, post_id, context)
 
 
 CONTENT_WEIGHTS = [75, 15, 10]  # reddit_video, thought_card, system_log
@@ -205,55 +241,45 @@ def _run_queued_repost(cl, queued, personality):
         caption = f"{caption}\n\nvia @{original_creator}"
     print(f"caption: {caption}")
 
-    print("  generating hashtags...")
-    hashtags = gemini.generate_hashtags(
-        caption, content_type='reddit_video',
-        entity_names=list(known_names) if known_names else None,
-    )
-
     thumbnail_path = render.make_thumbnail('reddit_video')
-
-    print("posting to instagram...")
     post_id = f"repost_{int(time.time())}"
-    media = instagram.post_reel(cl, video_path, caption, skip_music=True,
-                                thumbnail_path=thumbnail_path)
-    media_id = str(media.pk)
+
+    # Phase 1: upload + hashtags + description in parallel
+    print("posting to instagram...")
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        fut_upload = pool.submit(
+            instagram.post_reel, cl, video_path, caption, skip_music=True,
+            thumbnail_path=thumbnail_path,
+        )
+        fut_hashtags = pool.submit(
+            _safe_hashtags, caption, 'reddit_video',
+            None, list(known_names) if known_names else None,
+        )
+        fut_desc = pool.submit(gemini.generate_post_description, frames, post_title=post_title)
+        media = fut_upload.result()
+        media_id = str(media.pk)
+        hashtags = fut_hashtags.result()
+        post_description = fut_desc.result()
 
     instagram.post_hashtag_comment(cl, media_id, hashtags)
-
-    print("  generating post description...")
-    post_description = gemini.generate_post_description(frames, post_title=post_title)
 
     db.log_post(post_id, 'repost', caption, media_id=media_id, description=post_description)
     db.queue_mark_done(queued['id'])
     print(f"  repost done — media_id: {media_id}")
 
-    observation = gemini.extract_observation(post_title, caption)
+    # Phase 2: observation + entity extraction in parallel
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_obs = pool.submit(gemini.extract_observation, post_title, caption)
+        fut_ents = pool.submit(gemini.extract_entities, post_title, frame_tmp_path, caption)
+        observation = fut_obs.result()
+        entities = fut_ents.result()
+
     if observation:
         db.log_observation(post_id, post_title, observation)
 
-    print("  extracting entities...")
-    entities = gemini.extract_entities(post_title, frame_tmp_path, caption)
-    for ent in entities:
-        name = ent.get('name', '').strip().lower()
-        etype = ent.get('type', 'thing')
-        context = ent.get('context', '')
-        if not name or not context:
-            continue
-        existing = db.get_entity(name)
-        if existing:
-            updated = gemini.update_entity_understanding(
-                name, existing['unit7_understanding'], context
-            )
-            entity_id = db.upsert_entity(name, etype, post_id, updated)
-            print(f"  entity updated: {name} (seen {existing['encounter_count'] + 1}x)")
-        else:
-            understanding = gemini.generate_first_entity_understanding(
-                name, etype, context, subreddit=None
-            )
-            entity_id = db.upsert_entity(name, etype, post_id, understanding or context)
-            print(f"  entity logged: {name} ({etype})")
-        db.log_entity_encounter(entity_id, post_id, context)
+    if entities:
+        print("  extracting entities...")
+        _process_entities(entities, post_id, subreddit=None)
 
 
 def run():
@@ -268,8 +294,6 @@ def run():
     print(f"personality version: {personality['version'] if personality else 'initial'}")
 
     cl = instagram.get_client()
-    print("checking comments...")
-    handle_comment_replies(cl, personality)
 
     # Repost queue takes priority over Reddit content
     queued = db.queue_next()
@@ -389,31 +413,30 @@ def run():
     else:
         video_path = render.make_reel(image_path)
 
-    media = instagram.post_reel(
-        cl, video_path, caption, content_type,
-        thumbnail_path=thumbnail_path,
-        skip_music=(content_type == 'reddit_video'),
-    )
-    media_id = str(media.id)
-
+    # Phase 1: upload + hashtags + description in parallel
     entity_names_for_tags = list(known_names) if content_type == 'reddit_video' else None
-    try:
-        hashtags = gemini.generate_hashtags(
-            caption, content_type,
-            subreddit=subreddit if content_type == 'reddit_video' else None,
-            entity_names=entity_names_for_tags,
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        fut_upload = pool.submit(
+            instagram.post_reel,
+            cl, video_path, caption, content_type,
+            thumbnail_path=thumbnail_path,
+            skip_music=(content_type == 'reddit_video'),
         )
-    except Exception as e:
-        print(f"  hashtag generation failed, using fallback: {e}")
-        hashtags = instagram.HASHTAG_FALLBACKS.get(content_type, '#unit7')
+        fut_hashtags = pool.submit(
+            _safe_hashtags, caption, content_type,
+            subreddit if content_type == 'reddit_video' else None,
+            entity_names_for_tags,
+        )
+        fut_desc = (
+            pool.submit(gemini.generate_post_description, frames, post_title=post_title)
+            if content_type == 'reddit_video' else None
+        )
+        media = fut_upload.result()
+        media_id = str(media.id)
+        hashtags = fut_hashtags.result()
+        post_description = fut_desc.result() if fut_desc else None
 
     instagram.post_hashtag_comment(cl, media_id, hashtags)
-
-    print("  generating post description...")
-    if content_type == 'reddit_video':
-        post_description = gemini.generate_post_description(frames, post_title=post_title)
-    else:
-        post_description = None
 
     db.log_post(
         post_id, content_type, caption,
@@ -424,7 +447,16 @@ def run():
     )
     print(f"posted. media_id: {media_id}")
 
-    observation = gemini.extract_observation(post_title, caption)
+    # Phase 2: observation + entity extraction in parallel
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_obs = pool.submit(gemini.extract_observation, post_title, caption)
+        fut_ents = (
+            pool.submit(gemini.extract_entities, post_title, frame_tmp_path, caption)
+            if content_type == 'reddit_video' else None
+        )
+        observation = fut_obs.result()
+        entities = fut_ents.result() if fut_ents else []
+
     db.log_observation(post_id, post_title, observation)
     print(f"observation logged: {observation}")
 
@@ -437,28 +469,8 @@ def run():
         print(f"  personality evolved to v{version}")
         print(f"  {new_text[:120]}...")
 
-    if content_type == 'reddit_video':
+    if entities:
         print("extracting entities...")
-        entities = gemini.extract_entities(post_title, frame_tmp_path, caption)
-        for ent in entities:
-            name = ent.get('name', '').strip().lower()
-            etype = ent.get('type', 'thing')
-            context = ent.get('context', '')
-            if not name or not context:
-                continue
-            existing = db.get_entity(name)
-            if existing:
-                updated = gemini.update_entity_understanding(
-                    name, existing['unit7_understanding'], context
-                )
-                entity_id = db.upsert_entity(name, etype, post_id, updated)
-                print(f"  entity updated: {name} (seen {existing['encounter_count'] + 1}x)")
-            else:
-                understanding = gemini.generate_first_entity_understanding(
-                    name, etype, context, subreddit=subreddit
-                )
-                entity_id = db.upsert_entity(name, etype, post_id, understanding or context)
-                print(f"  entity logged: {name} ({etype})")
-            db.log_entity_encounter(entity_id, post_id, context)
+        _process_entities(entities, post_id, subreddit=subreddit)
 
     print("--- run complete ---")
