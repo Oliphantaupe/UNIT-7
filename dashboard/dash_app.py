@@ -1,6 +1,8 @@
 import base64
 import os
 import sqlite3
+import sys
+import threading
 import time
 from datetime import datetime
 
@@ -50,6 +52,57 @@ def _cached(key: str, fn, ttl: float | None = None):
     val = fn()
     _CACHE[key] = {'val': val, 'ts': time.time()}
     return val
+
+
+# ─── BOT RUNNER ───────────────────────────────────────────────────────────────
+_bot_lock  = threading.Lock()
+_bot_state = {'running': False, 'log': [], 'last_run': None, 'error': None}
+
+
+class _LogCapture:
+    """Redirect sys.stdout into _bot_state['log'] during a bot run."""
+    def __init__(self, orig):
+        self._orig = orig
+
+    def write(self, msg):
+        self._orig.write(msg)          # still show in terminal
+        if msg.strip():
+            with _bot_lock:
+                _bot_state['log'].append(msg.rstrip())
+
+    def flush(self):
+        self._orig.flush()
+
+
+def _bot_thread(replies_only: bool):
+    # import here so the dashboard process only pays the cost when run is triggered
+    from bot.core import run, run_replies
+    capture = _LogCapture(sys.stdout)
+    with _bot_lock:
+        _bot_state.update(running=True, log=[], error=None)
+    old_stdout = sys.stdout
+    sys.stdout = capture
+    try:
+        run_replies() if replies_only else run()
+    except Exception as e:
+        with _bot_lock:
+            _bot_state['log'].append(f'ERROR: {e}')
+            _bot_state['error'] = str(e)
+    finally:
+        sys.stdout = old_stdout
+        with _bot_lock:
+            _bot_state['running'] = False
+            _bot_state['last_run'] = datetime.utcnow().strftime('%d %b %H:%M UTC')
+
+
+def _start_bot(replies_only=False):
+    """Start the bot in a background thread if not already running."""
+    with _bot_lock:
+        if _bot_state['running']:
+            return False
+    t = threading.Thread(target=_bot_thread, args=(replies_only,), daemon=True)
+    t.start()
+    return True
 
 
 # ─── CONTENT STRENGTH ─────────────────────────────────────────────────────────
@@ -371,6 +424,7 @@ TYPE_COLORS = {
 }
 
 NAV_ITEMS = [
+    ('control',       'Control',       'zap'),
     ('overview',      'Overview',      'dashboard'),
     ('posts',         'Posts',         'file-text'),
     ('observations',  'Observations',  'eye'),
@@ -2103,6 +2157,108 @@ def page_queue():
     ])
 
 
+# ─── PAGE: CONTROL ────────────────────────────────────────────────────────────
+def _control_status_row():
+    with _bot_lock:
+        running  = _bot_state['running']
+        last_run = _bot_state['last_run']
+        error    = _bot_state['error']
+
+    if running:
+        dot_color, label, label_color = C['green'], 'RUNNING', C['green']
+    elif error:
+        dot_color, label, label_color = C['red'], 'ERROR', C['red']
+    else:
+        dot_color, label, label_color = S[600], 'IDLE', S[500]
+
+    return html.Div([
+        html.Div([
+            html.Div(className='pulse-slow' if running else '', style={
+                'width': '8px', 'height': '8px', 'borderRadius': '50%',
+                'backgroundColor': dot_color, 'flexShrink': '0',
+            }),
+            html.Span(label, style={
+                'fontSize': '11px', 'fontWeight': '700', 'color': label_color,
+                'fontFamily': FONT_MONO, 'letterSpacing': '0.08em',
+            }),
+        ], style={'display': 'flex', 'alignItems': 'center', 'gap': '8px'}),
+        html.Span(
+            f'last run: {last_run}' if last_run else 'never run this session',
+            style={'fontSize': '11px', 'color': S[600], 'fontFamily': FONT_MONO},
+        ),
+    ], style={'display': 'flex', 'alignItems': 'center', 'justifyContent': 'space-between'})
+
+
+def _control_log_panel():
+    with _bot_lock:
+        lines = list(_bot_state['log'])
+        running = _bot_state['running']
+
+    if not lines and not running:
+        placeholder = html.P(
+            'no run yet this session. press run bot to start.',
+            style={'fontSize': '12px', 'color': S[600], 'fontStyle': 'italic', 'margin': '0'},
+        )
+        content = placeholder
+    else:
+        content = html.Div([
+            html.P(line, style={
+                'fontSize': '11px', 'color': S[300] if not line.startswith('ERROR') else C['red'],
+                'margin': '0 0 3px 0', 'fontFamily': FONT_MONO, 'lineHeight': '1.6',
+            })
+            for line in lines
+        ])
+
+    return html.Div(content, style={
+        'backgroundColor': V[900], 'border': f'1px solid {BORDER}',
+        'borderRadius': '10px', 'padding': '18px 20px',
+        'minHeight': '320px', 'maxHeight': '480px', 'overflowY': 'auto',
+    })
+
+
+def page_control():
+    return html.Div([
+        page_header('Control Panel', 'trigger bot runs · monitor live output'),
+
+        # Action buttons + status
+        card([
+            _control_status_row(),
+            html.Div(style={'height': '1px', 'backgroundColor': BORDER, 'margin': '18px 0'}),
+            html.Div([
+                html.Button('▶  run bot', id='ctrl-run-btn', n_clicks=0, style={
+                    'padding': '10px 24px', 'borderRadius': '8px', 'cursor': 'pointer',
+                    'backgroundColor': C['cyan'] + '18', 'color': C['cyan'],
+                    'border': f'1px solid {C["cyan"]}40',
+                    'fontFamily': FONT_MONO, 'fontSize': '12px', 'fontWeight': '600',
+                    'transition': 'all 150ms', 'letterSpacing': '0.04em',
+                }),
+                html.Button('↩  replies only', id='ctrl-replies-btn', n_clicks=0, style={
+                    'padding': '10px 24px', 'borderRadius': '8px', 'cursor': 'pointer',
+                    'backgroundColor': 'transparent', 'color': S[400],
+                    'border': f'1px solid {BORDER}',
+                    'fontFamily': FONT_MONO, 'fontSize': '12px',
+                    'transition': 'all 150ms', 'letterSpacing': '0.04em',
+                }),
+                html.Div(id='ctrl-action-msg', style={'marginLeft': '12px'}),
+            ], style={'display': 'flex', 'alignItems': 'center', 'gap': '10px'}),
+        ], style={'padding': '22px', 'marginBottom': '16px'}),
+
+        # Live log
+        card([
+            html.Div([
+                html.P('Live log', style={'fontSize': '13px', 'fontWeight': '600',
+                                          'color': S['white'], 'margin': '0'}),
+                html.P('stdout from the current or last run',
+                       style={'fontSize': '11px', 'color': S[600], 'marginTop': '2px'}),
+            ], style={'marginBottom': '14px'}),
+            html.Div(id='ctrl-log-panel', children=_control_log_panel()),
+        ], style={'padding': '22px'}),
+
+        dcc.Interval(id='ctrl-interval', interval=1200, disabled=False),
+        dcc.Store(id='ctrl-run-state', data={'run': 0, 'replies': 0}),
+    ])
+
+
 # ─── APP ──────────────────────────────────────────────────────────────────────
 app = dash.Dash(__name__, suppress_callback_exceptions=True)
 app.title = 'unit-7 — control panel'
@@ -2148,6 +2304,7 @@ def switch_page(*args):
 def render_view(page):
     stats = load_stats()
     pages = {
+        'control':       page_control,
         'overview':      page_overview,
         'posts':         page_posts,
         'observations':  page_observations,
@@ -2389,6 +2546,45 @@ def update_queue(add_clicks, remove_clicks, url, source_type):
                                      'fontFamily': FONT_MONO})
 
     return _render_queue_list(), status_el
+
+
+# Control callbacks
+@app.callback(
+    [Output('ctrl-run-state', 'data'), Output('ctrl-action-msg', 'children')],
+    [Input('ctrl-run-btn', 'n_clicks'), Input('ctrl-replies-btn', 'n_clicks')],
+    State('ctrl-run-state', 'data'),
+    prevent_initial_call=True,
+)
+def ctrl_trigger(run_clicks, replies_clicks, state):
+    ctx = callback_context
+    if not ctx.triggered:
+        return state, html.Span()
+    tid = ctx.triggered_id
+
+    with _bot_lock:
+        already_running = _bot_state['running']
+
+    if already_running:
+        return state, html.Span('already running', style={
+            'fontSize': '11px', 'color': C['orange'], 'fontFamily': FONT_MONO,
+        })
+
+    replies_only = (tid == 'ctrl-replies-btn')
+    _start_bot(replies_only=replies_only)
+    new_state = dict(state)
+    new_state['replies' if replies_only else 'run'] += 1
+    label = 'reply run started' if replies_only else 'full run started'
+    return new_state, html.Span(f'> {label}', style={
+        'fontSize': '11px', 'color': C['green'], 'fontFamily': FONT_MONO,
+    })
+
+
+@app.callback(
+    Output('ctrl-log-panel', 'children'),
+    Input('ctrl-interval', 'n_intervals'),
+)
+def ctrl_refresh_log(_):
+    return _control_log_panel()
 
 
 if __name__ == '__main__':

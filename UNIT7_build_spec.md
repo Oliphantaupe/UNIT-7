@@ -509,30 +509,15 @@ Note: `generate_training_data.py` and `finetune.py` were used to produce the Phi
 
 ## Future Features
 
-### Text Overlay on Reels
-Burn a short piece of the caption directly onto the reel video using Pillow before encoding with MoviePy. Rules to keep it readable:
-- For meme posts: 1-2 words max, small font, bottom-left corner — a fragment, not the full caption ("this has been logged", "flagged", "process unknown")
-- For thought cards and system logs: text is already the content, no overlay needed
-- Semi-transparent dark background strip behind the text so it doesn't clash with the image
-- Font: IBM Plex Mono to stay on-brand
-- Full caption still goes in the Instagram caption field — the overlay is a teaser, not a duplicate
-
-### Manual Upload Queue
-A module to manually drop video files that the bot will repost in priority over Reddit content:
-- A watched folder (e.g. `queue/`) where videos can be dropped manually
-- At run time, bot checks the queue first — if a file is present, it uses that instead of Reddit
-- Gemini still generates the caption (multimodal, from extracted frames)
-- After successful post, file is moved to `queue/done/` so it isn't reposted
-- Useful for seeding high-quality content, testing new formats, or batching scheduled material
-
 ### Instagram Creator Scraping
 Additional content source beyond Reddit: scrape public accounts (@beigecardigan, @daquan, @cursed.image5 etc.) using `cl.user_medias(user_id, amount)`. Add to content pool alongside Reddit posts.
 
-### Curated Musical Identity
-Hand-picked `music_canon` table with canonical IDs, titles, artists, vibe tags. UNIT-7 develops a consistent musical taste — always draws from the same set of tracks it "likes", not random search results. Gives the account a distinct personality layer.
-
-### Manual launch and dashboard becomes an actual control panel
-We don't use any command lines anymore to run the bot, everything is integrated via the dashboard.
+### Dashboard Control Panel *(in progress)*
+Bot runs are triggered from the dashboard — no more command line. A dedicated Control tab with:
+- "Run bot" button → spawns `bot.core.run()` in a background thread
+- "Replies only" button → spawns `bot.core.run_replies()`
+- Live log panel (dcc.Interval polling stdout capture)
+- Status indicator: idle / running / done + last run timestamp
 
 ---
 
