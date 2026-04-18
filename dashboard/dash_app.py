@@ -1,6 +1,7 @@
 import base64
 import os
 import sqlite3
+import time
 from datetime import datetime
 
 import dash
@@ -35,6 +36,20 @@ def _val(sql, params=(), default=0):
             return row[0] if row and row[0] is not None else default
     except Exception:
         return default
+
+
+# ─── CACHE ────────────────────────────────────────────────────────────────────
+# Simple in-memory cache. ttl=None means cache forever (good for static corpus).
+_CACHE: dict = {}
+
+def _cached(key: str, fn, ttl: float | None = None):
+    entry = _CACHE.get(key)
+    if entry is not None:
+        if ttl is None or (time.time() - entry['ts']) < ttl:
+            return entry['val']
+    val = fn()
+    _CACHE[key] = {'val': val, 'ts': time.time()}
+    return val
 
 
 # ─── CONTENT STRENGTH ─────────────────────────────────────────────────────────
@@ -233,6 +248,9 @@ def load_top_subreddits(limit=8):
     )
 
 def load_stats():
+    return _cached('stats', _load_stats_raw, ttl=30)
+
+def _load_stats_raw():
     post_count    = _val("SELECT COUNT(*) FROM posts")
     reply_count   = _val("SELECT COUNT(*) FROM replied_comments")
     entity_count  = _val("SELECT COUNT(*) FROM entities")
@@ -260,8 +278,8 @@ def load_stats():
     posts_to_next = next_evo - post_count
     evo_pct       = ((post_count % 14) / 14) * 100
 
-    corpus_count = _val("SELECT COUNT(*) FROM corpus")
-    corpus_subs  = _val("SELECT COUNT(DISTINCT subreddit) FROM corpus")
+    corpus_count = _cached('corpus_count', lambda: _val("SELECT COUNT(*) FROM corpus"))
+    corpus_subs  = _cached('corpus_subs',  lambda: _val("SELECT COUNT(DISTINCT subreddit) FROM corpus"))
 
     return {
         'post_count':    post_count,
@@ -567,11 +585,14 @@ def build_topbar(stats=None):
 # ─── SHARED UI HELPERS ────────────────────────────────────────────────────────
 def page_header(title, subtitle, blink=False):
     return html.Div([
-        html.H1(title, className='cursor-blink' if blink else '', style={
-            'fontSize': '20px', 'fontWeight': '600', 'color': S['white'], 'margin': '0',
+        html.H1(title.upper(), style={
+            'fontSize': '13px', 'fontWeight': '700', 'color': S['white'],
+            'letterSpacing': '0.1em', 'fontFamily': FONT_MONO, 'margin': '0',
         }),
-        html.P(subtitle, style={'fontSize': '13px', 'color': S[500], 'marginTop': '4px'}),
-    ], style={'marginBottom': '28px'})
+        html.P(subtitle, style={
+            'fontSize': '12px', 'color': S[600], 'marginTop': '5px', 'letterSpacing': '0.01em',
+        }),
+    ], style={'marginBottom': '32px'})
 
 def card(children, style=None, border_color=None, hover=True, extra_class=''):
     cls = 'card-border' + (' ' + extra_class if extra_class else '')
@@ -757,7 +778,7 @@ def page_overview():
     return html.Div([
         *([html.Img(src=hero_src, className='image-hero')] if hero_src else []),
 
-        page_header('System Overview', 'real-time monitoring · unit-7 autonomous posting system', blink=True),
+        page_header('System Overview', 'real-time monitoring · unit-7 autonomous posting system'),
 
         # 4-stat connected row
         html.Div([
@@ -1703,31 +1724,34 @@ def _render_comments(search):
 
 
 # ─── DATA: CORPUS ─────────────────────────────────────────────────────────────
+# Corpus is a static dataset — cache results forever for the session lifetime.
+
 def load_corpus_by_subreddit():
-    return _rows(
+    return _cached('corpus_by_sub', lambda: _rows(
         "SELECT subreddit, COUNT(*) as posts, ROUND(AVG(score),1) as avg_score "
         "FROM corpus GROUP BY subreddit ORDER BY posts DESC"
-    )
+    ))
 
 def load_corpus_score_buckets():
-    return _rows(
+    return _cached('corpus_score_buckets', lambda: _rows(
         "SELECT CASE WHEN score < 100 THEN '<100' "
         "            WHEN score < 500 THEN '100-500' "
         "            WHEN score < 2000 THEN '500-2k' "
         "            ELSE '2k+' END as bucket, "
         "COUNT(*) as n "
         "FROM corpus GROUP BY bucket"
-    )
+    ))
 
 def load_corpus_temporal():
-    return _rows(
+    return _cached('corpus_temporal', lambda: _rows(
         "SELECT strftime('%Y-%m', datetime(created_utc,'unixepoch')) as month, "
         "COUNT(*) as posts, ROUND(AVG(score),1) as avg_score "
         "FROM corpus WHERE created_utc > 0 GROUP BY month ORDER BY month"
-    )
+    ))
 
 def load_corpus_top_posts(subreddit):
-    return _rows(
+    # Per-subreddit — cache each one separately, forever.
+    return _cached(f'corpus_top_{subreddit}', lambda: _rows(
         "SELECT c.title, CAST(c.score AS INTEGER) as score, "
         "strftime('%Y-%m-%d', datetime(c.created_utc,'unixepoch')) as date, "
         "p.actual_pct, p.predicted_pct "
@@ -1735,14 +1759,14 @@ def load_corpus_top_posts(subreddit):
         "LEFT JOIN corpus_predictions p ON c.id = p.id "
         "WHERE c.subreddit = ? ORDER BY c.score DESC LIMIT 15",
         (subreddit,)
-    )
+    ))
 
 def load_corpus_date_range():
-    row = _rows(
+    row = _cached('corpus_date_range', lambda: _rows(
         "SELECT strftime('%Y', datetime(MIN(created_utc),'unixepoch')) as min_year, "
         "strftime('%Y', datetime(MAX(created_utc),'unixepoch')) as max_year "
         "FROM corpus WHERE created_utc > 0"
-    )
+    ))
     return row[0] if row else {'min_year': '?', 'max_year': '?'}
 
 
@@ -2295,6 +2319,10 @@ def select_profile(_, current):
     [Input('profiles-search', 'value'), Input('selected-profile', 'data')],
 )
 def update_profiles(search, selected):
+    ctx = callback_context
+    # When only the selection changed, skip re-rendering the full list
+    if ctx.triggered and ctx.triggered_id == 'selected-profile':
+        return dash.no_update, _render_profile_detail(selected)
     return _render_profile_list(search or '', selected), _render_profile_detail(selected)
 
 
