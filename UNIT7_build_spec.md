@@ -531,6 +531,9 @@ Additional content source beyond Reddit: scrape public accounts (@beigecardigan,
 ### Curated Musical Identity
 Hand-picked `music_canon` table with canonical IDs, titles, artists, vibe tags. UNIT-7 develops a consistent musical taste — always draws from the same set of tracks it "likes", not random search results. Gives the account a distinct personality layer.
 
+### Manual launch and dashboard becomes an actual control panel
+We don't use any command lines anymore to run the bot, everything is integrated via the dashboard.
+
 ---
 
 *Last updated: April 16 2026. Added `train_predictor.py` — PySpark MLlib GBTRegressor trained on 1.28M-post corpus, predicts score percentile rank within subreddit. R²=0.079, MAE=0.244. Predictions written to SQLite `corpus_predictions` table for dashboard Corpus tab display.*

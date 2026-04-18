@@ -284,11 +284,11 @@ def load_stats():
 
 # ─── EXACT COLORS (from tailwind.config.js) ───────────────────────────────────
 V = {
-    900: '#111111',   # page bg
-    800: '#1a1a1a',   # sidebar / topbar
-    700: '#1c1c1c',   # cards
-    600: '#242424',   # elevated / hover
-    500: '#2e2e2e',   # separator
+    900: '#0e0e0f',   # page bg
+    800: '#131314',   # sidebar / topbar
+    700: '#161617',   # cards
+    600: '#1c1c1e',   # elevated / hover
+    500: '#262628',   # separator
 }
 C = {
     'cyan':   '#818cf8',   # indigo-400 — primary accent
@@ -298,39 +298,39 @@ C = {
     'red':    '#f87171',
 }
 S = {
-    'white':  '#f5f5f5',
-    200:      '#e5e5e5',
-    300:      '#d4d4d4',
-    400:      '#a3a3a3',
-    500:      '#737373',
-    600:      '#525252',
-    700:      '#3f3f3f',
+    'white':  '#f0f0f0',
+    200:      '#e2e2e2',
+    300:      '#c8c8c8',
+    400:      '#909090',
+    500:      '#606060',
+    600:      '#444444',
+    700:      '#333333',
 }
-BORDER  = '#2a2a2a'
-BORDER2 = '#3a3a3a'
+BORDER  = 'rgba(255,255,255,0.07)'
+BORDER2 = 'rgba(255,255,255,0.11)'
 FONT    = "'Inter', system-ui, -apple-system, sans-serif"
 FONT_MONO = "'JetBrains Mono', 'Fira Code', ui-monospace, monospace"
 
 SEARCH_STYLE = {
-    'backgroundColor': '#252525',
+    'backgroundColor': V[600],
     'color': '#e0e0e0',
-    'border': '1px solid #333333',
-    'borderRadius': '8px',
+    'border': f'1px solid {BORDER}',
+    'borderRadius': '10px',
     'fontFamily': FONT,
     'fontSize': '12px',
     'outline': 'none',
-    'padding': '8px 12px 8px 34px',
+    'padding': '9px 12px 9px 34px',
 }
 URL_INPUT_STYLE = {
     'flex': '1', 'minWidth': '0',
-    'backgroundColor': '#252525',
+    'backgroundColor': V[600],
     'color': '#e0e0e0',
-    'border': '1px solid #333333',
-    'borderRadius': '8px',
+    'border': f'1px solid {BORDER}',
+    'borderRadius': '10px',
     'fontFamily': FONT_MONO,
     'fontSize': '12px',
     'outline': 'none',
-    'padding': '8px 14px',
+    'padding': '9px 14px',
 }
 ICON_WRAPPER = {
     'position': 'absolute', 'left': '10px', 'top': '50%',
@@ -492,43 +492,46 @@ def build_sidebar(active_page, stats=None):
     pers_updated = stats.get('pers_updated')
     evolved_label = fmt_date(pers_updated, '%Y-%m-%d') if pers_updated else 'never'
 
+    _assets = os.path.dirname(__file__)
+    avatar_src = (
+        '/assets/unit7.jpg' if os.path.exists(os.path.join(_assets, 'assets', 'unit7.jpg'))
+        else '/assets/unit7.png' if os.path.exists(os.path.join(_assets, 'assets', 'unit7.png'))
+        else None
+    )
+
     return html.Aside([
+        # Logo — just text
         html.Div([
-            html.Div([
-                html.Div(icon_zap(C['cyan'], size=13), style={
-                    'width': '28px', 'height': '28px', 'borderRadius': '6px',
-                    'backgroundColor': C['cyan'] + '18',
-                    'display': 'flex', 'alignItems': 'center', 'justifyContent': 'center',
-                }),
-                html.Div([
-                    html.P('unit-7', style={
-                        'fontSize': '14px', 'fontWeight': '600', 'color': S['white'],
-                        'lineHeight': '1', 'margin': '0',
-                    }),
-                    html.P('control panel', style={
-                        'fontSize': '10px', 'color': S[500],
-                        'marginTop': '2px', 'margin': '2px 0 0 0',
-                    }),
-                ]),
-            ], style={'display': 'flex', 'alignItems': 'center', 'gap': '10px'}),
+            html.Span('unit', style={
+                'fontSize': '18px', 'fontWeight': '700', 'color': S['white'],
+                'fontFamily': FONT_MONO, 'letterSpacing': '-0.03em',
+            }),
+            html.Span('-7', style={
+                'fontSize': '18px', 'fontWeight': '700', 'color': C['cyan'],
+                'fontFamily': FONT_MONO, 'letterSpacing': '-0.03em',
+            }),
         ], style={
             'height': '48px', 'display': 'flex', 'alignItems': 'center',
-            'padding': '0 20px', 'borderBottom': f'1px solid {BORDER}',
+            'padding': '0 22px', 'borderBottom': f'1px solid {BORDER}',
             'flexShrink': '0',
         }),
 
         html.Nav(nav_items, style={
-            'flex': '1', 'padding': '16px 12px', 'overflowY': 'auto',
+            'flex': '1', 'padding': '14px 12px', 'overflowY': 'auto',
         }),
 
         html.Div([
-            html.P(f'Personality v{pers_version}', style={'fontSize': '11px', 'color': S[500], 'margin': '0'}),
-            html.P(f'Evolved {evolved_label}', style={'fontSize': '11px', 'color': S[600], 'marginTop': '2px'}),
+            *([html.Img(src=avatar_src, className='sidebar-avatar')] if avatar_src else []),
+            html.P(f'v{pers_version}', style={
+                'fontSize': '11px', 'fontWeight': '600', 'color': S[400], 'margin': '0',
+                'fontFamily': FONT_MONO,
+            }),
+            html.P(f'evolved {evolved_label}', style={'fontSize': '10px', 'color': S[600], 'marginTop': '3px'}),
         ], style={
-            'padding': '16px', 'borderTop': f'1px solid {BORDER}',
+            'padding': '18px 22px', 'borderTop': f'1px solid {BORDER}',
         }),
     ], style={
-        'width': '240px', 'flexShrink': '0',
+        'width': '232px', 'flexShrink': '0',
         'backgroundColor': V[800],
         'borderRight': f'1px solid {BORDER}',
         'display': 'flex', 'flexDirection': 'column',
@@ -544,22 +547,18 @@ def build_topbar(stats=None):
 
     return html.Header([
         html.Div([
-            html.Span(className='pulse-slow', style={
-                'display': 'inline-block', 'width': '7px', 'height': '7px',
-                'borderRadius': '50%', 'backgroundColor': C['green'], 'marginRight': '8px',
-            }),
-            html.Span('Operational', style={'fontSize': '12px', 'color': S[400]}),
+            html.Span('uptime', style={'fontSize': '10px', 'color': S[600],
+                                       'fontFamily': FONT_MONO, 'marginRight': '6px'}),
+            html.Span(uptime, style={'fontSize': '12px', 'color': S[400]}),
         ], style={'display': 'flex', 'alignItems': 'center'}),
-
         html.Div([
-            html.Span([html.Span('Uptime ', style={'color': S[600]}), uptime],
-                      style={'fontSize': '12px', 'color': S[400]}),
-            html.Span([html.Span('Posts ', style={'color': S[600]}), str(post_count)],
-                      style={'fontSize': '12px', 'color': S[400]}),
-        ], style={'display': 'flex', 'alignItems': 'center', 'gap': '20px'}),
+            html.Span('posts', style={'fontSize': '10px', 'color': S[600],
+                                      'fontFamily': FONT_MONO, 'marginRight': '6px'}),
+            html.Span(str(post_count), style={'fontSize': '12px', 'color': S[400]}),
+        ], style={'display': 'flex', 'alignItems': 'center'}),
     ], style={
         'height': '48px', 'display': 'flex', 'alignItems': 'center',
-        'justifyContent': 'space-between', 'padding': '0 24px',
+        'justifyContent': 'flex-end', 'gap': '28px', 'padding': '0 32px',
         'borderBottom': f'1px solid {BORDER}',
         'backgroundColor': V[800], 'flexShrink': '0',
     })
@@ -645,6 +644,48 @@ def filter_button(label, key, active_key, color=C['cyan']):
     })
 
 
+# ─── INLINE LIST HELPERS ──────────────────────────────────────────────────────
+def _sub_list_html(data):
+    """Render top subreddits as ranked HTML rows (name / mini-bar / count)."""
+    if not data:
+        return html.P('no data', style={'fontSize': '11px', 'color': S[600]})
+    max_count = max(d['count'] for d in data) if data else 1
+    rows = []
+    for i, d in enumerate(data, 1):
+        pct = (d['count'] / max_count) * 100
+        rows.append(html.Div([
+            html.Span(str(i), className='sub-row-rank'),
+            html.Span(f'r/{d["name"]}', style={'fontSize': '12px', 'color': S[300], 'flex': '1', 'minWidth': '0'}),
+            html.Div(html.Div(className='sub-row-bar', style={'width': f'{pct}%'}),
+                     className='sub-row-bar-wrap'),
+            html.Span(f'{d["count"]:,}', style={
+                'fontSize': '10px', 'color': S[500], 'fontFamily': FONT_MONO, 'flexShrink': '0',
+            }),
+        ], className='sub-row'))
+    return html.Div(rows, className='sub-row-list')
+
+
+def _corpus_sub_list_html(data):
+    """Render corpus subreddit distribution as HTML bar rows."""
+    if not data:
+        return html.P('no data', style={'fontSize': '11px', 'color': S[600]})
+    max_posts = max(d['posts'] for d in data) if data else 1
+    rows = []
+    for d in data:
+        pct = (d['posts'] / max_posts) * 100
+        rows.append(html.Div([
+            html.Div([
+                html.Span(f'r/{d["subreddit"]}', style={'fontSize': '12px', 'color': S[300]}),
+                html.Span(f'{d["posts"]:,}', style={'fontSize': '11px', 'color': C['cyan'], 'fontFamily': FONT_MONO}),
+            ], style={'display': 'flex', 'justifyContent': 'space-between', 'marginBottom': '6px'}),
+            html.Div(html.Div(style={
+                'height': '100%', 'width': f'{pct}%',
+                'backgroundColor': C['cyan'], 'borderRadius': '2px', 'opacity': '0.6',
+            }), style={'height': '4px', 'backgroundColor': BORDER, 'borderRadius': '2px'}),
+        ], style={'padding': '8px 0', 'borderBottom': f'1px solid {BORDER}'}))
+    return html.Div(rows)
+
+
 # ─── CHARTS ───────────────────────────────────────────────────────────────────
 def make_activity_chart(activity_data):
     dates = [d['date'] for d in activity_data]
@@ -696,105 +737,91 @@ def make_subreddits_chart(top_subreddits):
 
 
 # ─── PAGE: OVERVIEW ───────────────────────────────────────────────────────────
+def _stat_cell(label, value, sub=None, color=C['cyan']):
+    return html.Div([
+        html.Div(label, className='stat-cell-label'),
+        html.Div(str(value), className='stat-cell-value', style={'color': color}),
+        html.Div(sub, className='stat-cell-sub') if sub else html.Span(),
+    ], className='stat-cell')
+
+
 def page_overview():
-    posts            = load_posts()
-    observations     = load_observations()
-    entities         = load_entities()
-    user_profiles    = load_user_profiles()
-    activity_data    = load_activity_data()
-    type_distribution = load_type_distribution()
-    top_subreddits   = load_top_subreddits()
-    stats            = load_stats()
+    activity_data  = load_activity_data()
+    top_subreddits = load_top_subreddits()
+    stats          = load_stats()
+
+    hero_jpg = os.path.join(os.path.dirname(__file__), 'assets', 'unit7.jpg')
+    hero_png = os.path.join(os.path.dirname(__file__), 'assets', 'unit7.png')
+    hero_src = '/assets/unit7.jpg' if os.path.exists(hero_jpg) else ('/assets/unit7.png' if os.path.exists(hero_png) else None)
 
     return html.Div([
-        page_header('System Overview', 'real-time monitoring // unit-7 autonomous posting system', blink=True),
+        *([html.Img(src=hero_src, className='image-hero')] if hero_src else []),
 
+        page_header('System Overview', 'real-time monitoring · unit-7 autonomous posting system', blink=True),
+
+        # 4-stat connected row
         html.Div([
-            stat_card(icon_file_text(C['cyan'],   16), 'Total posts',      stats['post_count'],
-                      sub=f'uptime {stats["uptime"]}', color=C['cyan']),
-            stat_card(icon_eye(C['green'],        16), 'Observations',     stats['obs_count'],
-                      sub='last 12 injected into prompts', color=C['green']),
-            stat_card(icon_brain(C['purple'],     16), 'Entities known',   stats['entity_count'],
-                      sub='seeded + discovered in the wild', color=C['purple']),
-            stat_card(icon_user(C['orange'],      16), 'User profiles',    stats['profile_count'],
-                      sub='active commenters tracked', color=C['orange']),
-        ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(4, 1fr)', 'gap': '16px', 'marginBottom': '16px'}),
+            _stat_cell('Total posts',  stats['post_count'],
+                       f'uptime {stats["uptime"]}', color=C['cyan']),
+            _stat_cell('Observations', stats['obs_count'],
+                       'last 12 active in prompts', color=C['green']),
+            _stat_cell('Entities',     stats['entity_count'],
+                       'seeded + discovered', color=C['purple']),
+            _stat_cell('Replies sent', stats['reply_count'],
+                       'unique comments', color=C['orange']),
+        ], className='stat-row'),
 
-        html.Div([
-            stat_card(icon_message(C['cyan'],     16), 'Replies sent',     stats['reply_count'],
-                      sub='unique comments replied', color=C['cyan']),
-            stat_card(icon_trending(C['green'],   16), 'Avg Reddit score',
-                      f'{stats["avg_score"]:,}' if stats['avg_score'] else '—',
-                      sub=f'top pick: {stats["max_score"]:,} pts' if stats['max_score'] else 'no data',
-                      color=C['green']),
-            stat_card(icon_cpu(C['purple'],       16), 'Personality', f'v{stats["pers_version"]}',
-                      sub='evolves every 14 posts', color=C['purple']),
-            stat_card(icon_activity(C['orange'],  16), 'Corpus size',      f'{stats["corpus_count"]:,}',
-                      sub=f'posts across {stats["corpus_subs"]} subreddits', color=C['orange']),
-        ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(4, 1fr)', 'gap': '16px', 'marginBottom': '16px'}),
+        # Activity chart (full width)
+        card([
+            html.Div([
+                html.P('Post activity', style={'fontSize': '13px', 'fontWeight': '600',
+                                               'color': S['white'], 'margin': '0'}),
+                html.P(f'last {len(activity_data)} days · posts / observations / entities',
+                       style={'fontSize': '11px', 'color': S[500], 'marginTop': '3px'}),
+            ], style={'marginBottom': '16px'}),
+            dcc.Graph(figure=make_activity_chart(activity_data), config={'displayModeBar': False},
+                      style={'height': '200px'}),
+        ], style={'padding': '22px', 'marginBottom': '16px'}),
 
+        # Two columns: top subreddits + personality snapshot
         html.Div([
             card([
+                html.P('Top subreddits', style={'fontSize': '13px', 'fontWeight': '600',
+                                                 'color': S['white'], 'margin': '0 0 14px 0'}),
+                _sub_list_html(top_subreddits),
+            ], style={'padding': '22px'}),
+
+            card([
+                html.P('Personality', style={'fontSize': '13px', 'fontWeight': '600',
+                                              'color': S['white'], 'margin': '0 0 4px 0'}),
+                html.P(f'v{stats["pers_version"]} · evolves every 14 posts',
+                       style={'fontSize': '11px', 'color': S[500], 'marginBottom': '16px'}),
                 html.Div([
-                    html.Div([
-                        html.P('Post activity', style={'fontSize': '12px', 'color': S['white'], 'margin': '0'}),
-                        html.P(f'last {len(activity_data)} days', style={'fontSize': '10px', 'color': S[500], 'marginTop': '2px'}),
-                    ]),
-                ], style={'marginBottom': '16px'}),
-                dcc.Graph(figure=make_activity_chart(activity_data), config={'displayModeBar': False},
-                          style={'height': '200px'}),
-            ], style={'gridColumn': 'span 2', 'padding': '20px'}),
-
-            card([
-                html.P('Content types', style={'fontSize': '12px', 'color': S['white'], 'margin': '0 0 2px 0'}),
-                html.P('distribution by post type', style={'fontSize': '10px', 'color': S[500], 'marginBottom': '12px'}),
-                dcc.Graph(figure=make_pie_chart(type_distribution), config={'displayModeBar': False},
-                          style={'height': '140px'}),
+                    html.Span('avg reddit score', style={'fontSize': '10px', 'color': S[600]}),
+                    html.Span(
+                        f'{stats["avg_score"]:,} pts' if stats['avg_score'] else '—',
+                        style={'fontSize': '14px', 'fontWeight': '600', 'color': S[200], 'marginLeft': 'auto'},
+                    ),
+                ], style={'display': 'flex', 'alignItems': 'center',
+                          'borderBottom': f'1px solid {BORDER}', 'paddingBottom': '12px', 'marginBottom': '12px'}),
                 html.Div([
-                    html.Div([
-                        html.Span(style={
-                            'display': 'inline-block', 'width': '8px', 'height': '8px',
-                            'borderRadius': '2px', 'backgroundColor': t['color'],
-                            'marginRight': '8px', 'flexShrink': '0',
-                        }),
-                        html.Span(t['name'], style={'fontSize': '10px', 'color': S[400], 'marginRight': '6px'}),
-                        html.Span(f"{t['value']}%", style={'fontSize': '10px', 'color': t['color']}),
-                    ], style={'display': 'flex', 'alignItems': 'center', 'marginBottom': '8px'})
-                    for t in type_distribution
-                ], style={'marginTop': '12px'}),
-            ], style={'padding': '20px'}),
-        ], style={'display': 'grid', 'gridTemplateColumns': '2fr 1fr', 'gap': '16px', 'marginBottom': '16px'}),
-
-        html.Div([
-            card([
-                html.P('Top subreddits', style={'fontSize': '12px', 'color': S['white'], 'marginBottom': '16px'}),
-                dcc.Graph(figure=make_subreddits_chart(top_subreddits), config={'displayModeBar': False},
-                          style={'height': '200px'}),
-            ], style={'padding': '20px'}),
-
-            card([
-                html.P('Recent posts', style={'fontSize': '12px', 'color': S['white'], 'marginBottom': '16px'}),
+                    html.Span('corpus size', style={'fontSize': '10px', 'color': S[600]}),
+                    html.Span(
+                        f'{stats["corpus_count"]:,} posts',
+                        style={'fontSize': '14px', 'fontWeight': '600', 'color': S[200], 'marginLeft': 'auto'},
+                    ),
+                ], style={'display': 'flex', 'alignItems': 'center',
+                          'borderBottom': f'1px solid {BORDER}', 'paddingBottom': '12px', 'marginBottom': '12px'}),
                 html.Div([
-                    html.Div([
-                        type_badge(p['type']),
-                        html.Div([
-                            html.P(p['caption'], style={
-                                'fontSize': '11px', 'color': S[300], 'lineHeight': '1.5',
-                                'margin': '0 0 4px 0',
-                                'display': '-webkit-box', 'WebkitLineClamp': '2',
-                                'WebkitBoxOrient': 'vertical', 'overflow': 'hidden',
-                            }),
-                            html.P(
-                                (f'r/{p["subreddit"]} • ' if p.get('subreddit') else '') + fmt_dt(p['timestamp']),
-                                style={'fontSize': '9px', 'color': S[600], 'margin': '0'}
-                            ),
-                        ], style={'flex': '1', 'minWidth': '0', 'marginLeft': '12px'}),
-                    ], style={'display': 'flex', 'alignItems': 'flex-start', 'marginBottom': '12px'})
-                    for p in posts[:4]
-                ]) if posts else html.P('no posts yet', style={'fontSize': '11px', 'color': S[600]}),
-            ], style={'padding': '20px'}),
+                    html.Span('across subreddits', style={'fontSize': '10px', 'color': S[600]}),
+                    html.Span(
+                        str(stats['corpus_subs']),
+                        style={'fontSize': '14px', 'fontWeight': '600', 'color': S[200], 'marginLeft': 'auto'},
+                    ),
+                ], style={'display': 'flex', 'alignItems': 'center'}),
+            ], style={'padding': '22px'}),
         ], style={'display': 'grid', 'gridTemplateColumns': '1fr 1fr', 'gap': '16px'}),
-    ], style={'spaceY': '24px'})
+    ])
 
 
 # ─── PAGE: POSTS ──────────────────────────────────────────────────────────────
@@ -815,6 +842,7 @@ def page_posts():
                   'flexWrap': 'wrap', 'marginBottom': '24px'}),
 
         dcc.Store(id='posts-filter-state', data='ALL'),
+        dcc.Store(id='posts-expanded', data=None),
         html.Div(id='posts-grid'),
     ])
 
@@ -831,7 +859,7 @@ def _render_post_filter_buttons(active):
         }) for key, label in items
     ], style={'display': 'flex', 'gap': '4px', 'flexWrap': 'wrap'})
 
-def _render_posts_grid(filter_type, search):
+def _render_posts_grid(filter_type, search, expanded_id=None):
     posts = load_posts()
     filtered = [
         p for p in posts
@@ -847,61 +875,76 @@ def _render_posts_grid(filter_type, search):
                    style={'fontSize': '12px', 'color': S[700], 'marginTop': '4px'}),
         ], style={'textAlign': 'center', 'padding': '64px 0'})
 
-    return html.Div([
-        html.Div([
-            # Header row: badge + timestamp
+    cards = []
+    for p in filtered:
+        is_open = str(p['id']) == str(expanded_id)
+        strength = content_strength(p['reddit_score'], p['subreddit']) if p.get('reddit_score') and p.get('subreddit') else None
+
+        # Collapsed summary row
+        summary = html.Div([
             html.Div([
                 type_badge(p['type']),
-                html.Span(fmt_dt(p['timestamp']), style={'fontSize': '11px', 'color': S[600], 'marginLeft': 'auto'}),
-            ], style={'display': 'flex', 'alignItems': 'center', 'marginBottom': '10px'}),
-            # Caption — expand on click via native <details>
-            html.Details([
-                html.Summary([
-                    html.P(p['caption'] or '—', style={
-                        'fontSize': '13px', 'color': S[300], 'lineHeight': '1.6',
-                        'display': '-webkit-box', 'WebkitLineClamp': '3',
-                        'WebkitBoxOrient': 'vertical', 'overflow': 'hidden',
-                        'marginBottom': '4px', 'pointerEvents': 'none',
-                    }),
-                    html.Span('expand', style={'fontSize': '10px', 'color': S[600]}),
-                ], style={'cursor': 'pointer', 'listStyle': 'none', 'WebkitAppearance': 'none',
-                          'outline': 'none'}),
-                html.P(p['caption'] or '—', style={
-                    'fontSize': '13px', 'color': S[300], 'lineHeight': '1.6',
-                    'marginTop': '10px',
-                }),
-            ], style={'marginBottom': '8px'}),
-            # Description (factual visual context)
-            html.Div([
+                html.Span(
+                    f'r/{p["subreddit"]}' if p.get('subreddit') else '',
+                    style={'fontSize': '11px', 'color': S[500], 'marginLeft': '8px'},
+                ),
+            ], style={'display': 'flex', 'alignItems': 'center', 'flex': '1', 'minWidth': '0'}),
+            html.Span(fmt_dt(p['timestamp']), style={'fontSize': '10px', 'color': S[600], 'flexShrink': '0'}),
+        ], style={'display': 'flex', 'alignItems': 'center', 'gap': '8px', 'marginBottom': '10px'})
+
+        caption_el = html.P(
+            p['caption'] or '—',
+            className='caption-clamp',
+            style={'marginBottom': '10px'},
+        )
+
+        expand_btn = html.Button(
+            '↑ hide' if is_open else '↓ details',
+            id={'type': 'post-expand-btn', 'index': str(p['id'])},
+            n_clicks=0,
+            className='expand-btn open' if is_open else 'expand-btn',
+        )
+
+        # Detail section (shown when expanded)
+        detail_children = [
+            html.P(p['caption'] or '—', style={
+                'fontSize': '13px', 'color': S[200], 'lineHeight': '1.7', 'marginBottom': '12px',
+            }),
+        ]
+        if p.get('description'):
+            detail_children.append(html.Div([
                 html.Span('what it shows: ', style={'fontSize': '10px', 'color': S[600], 'fontFamily': FONT_MONO}),
-                html.Span(p['description'] or '—', style={'fontSize': '10px', 'color': S[500], 'fontStyle': 'italic'}),
-            ], style={'flex': '1', 'marginBottom': '12px'}) if p.get('description') else html.Div(style={'flex': '1', 'marginBottom': '12px'}),
-            # Meta — always at bottom
-            html.Div([
-                html.Div(style={'height': '1px', 'backgroundColor': BORDER, 'marginBottom': '10px'}),
-                html.Div([
-                    html.Span(f'r/{p["subreddit"]}', style={'fontSize': '12px', 'color': S[400], 'fontWeight': '500'}),
-                    html.Div([
-                        html.Span(f'{p["reddit_score"]:,} pts', style={'fontSize': '12px', 'color': C['green'], 'fontWeight': '500'}),
-                        *([_strength_badge(content_strength(p['reddit_score'], p['subreddit']))]
-                          if p.get('reddit_score') and p.get('subreddit') else []),
-                    ], style={'display': 'flex', 'alignItems': 'center', 'gap': '8px'}),
-                ], style={'display': 'flex', 'justifyContent': 'space-between', 'alignItems': 'center', 'marginBottom': '6px'}) if p.get('subreddit') else html.Span(),
-                html.Div([
-                    html.Span(p['id'], style={'fontSize': '11px', 'color': S[600], 'fontFamily': FONT_MONO}),
-                ], style={'marginBottom': '2px'}),
-                html.Div([
-                    html.Span('media ', style={'fontSize': '11px', 'color': S[600]}),
-                    html.Span(str(p['media_id'])[:14] + '…', style={'fontSize': '11px', 'color': S[500], 'fontFamily': FONT_MONO}),
-                ]) if p.get('media_id') else html.Span(),
-            ], style={'marginTop': 'auto'}),
+                html.Span(p['description'], style={'fontSize': '11px', 'color': S[400], 'fontStyle': 'italic'}),
+            ], style={'marginBottom': '12px'}))
+        if p.get('subreddit'):
+            detail_children.append(html.Div([
+                html.Span(f'r/{p["subreddit"]}', style={'fontSize': '12px', 'color': S[300], 'fontWeight': '500'}),
+                html.Span(f' · {p["reddit_score"]:,} pts', style={'fontSize': '12px', 'color': C['green']}),
+                *([html.Span(' · '), _strength_badge(strength)] if strength else []),
+            ], style={'marginBottom': '8px'}))
+        if p.get('id'):
+            detail_children.append(html.P(
+                str(p['id']), style={'fontSize': '10px', 'color': S[600], 'fontFamily': FONT_MONO, 'margin': '0'},
+            ))
+
+        detail_el = html.Div(detail_children,
+                             className='post-detail' if is_open else 'post-detail post-detail-hidden')
+
+        cards.append(html.Div([
+            summary,
+            caption_el,
+            html.Div([expand_btn], style={'display': 'flex', 'justifyContent': 'flex-end'}),
+            detail_el,
         ], className='card-border', style={
             'borderRadius': '10px', 'padding': '16px',
             'backgroundColor': V[700],
-            'display': 'flex', 'flexDirection': 'column',
-        })
-        for p in filtered
-    ], style={'display': 'grid', 'gridTemplateColumns': 'repeat(auto-fill, minmax(300px, 1fr))', 'gap': '12px'})
+        }))
+
+    return html.Div(cards, style={
+        'display': 'grid',
+        'gridTemplateColumns': 'repeat(auto-fill, minmax(300px, 1fr))',
+        'gap': '12px',
+    })
 
 
 # ─── PAGE: OBSERVATIONS ───────────────────────────────────────────────────────
@@ -1823,14 +1866,12 @@ def page_corpus():
             ], style={'padding': '20px'}),
         ], style={'display': 'grid', 'gridTemplateColumns': '1fr 1fr', 'gap': '16px', 'marginBottom': '16px'}),
 
-        # Subreddit breakdown
+        # Subreddit breakdown (inline bar list)
         card([
-            html.P('Posts per subreddit', style={'fontSize': '12px', 'color': S['white'], 'margin': '0 0 4px 0'}),
-            html.P('bars = post count  ◆ = avg score', style={'fontSize': '10px', 'color': S[500], 'marginBottom': '12px'}),
-            dcc.Graph(figure=make_corpus_sub_chart(by_sub),
-                      config={'displayModeBar': False},
-                      style={'height': f'{max(300, len(by_sub) * 22)}px'}),
-        ], style={'padding': '20px', 'marginBottom': '16px'}),
+            html.P('Posts per subreddit', style={'fontSize': '13px', 'fontWeight': '600',
+                                                  'color': S['white'], 'margin': '0 0 14px 0'}),
+            _corpus_sub_list_html(by_sub),
+        ], style={'padding': '22px', 'marginBottom': '16px'}),
 
         # Drill-down: top posts per subreddit
         card([
@@ -1840,12 +1881,8 @@ def page_corpus():
                     id='corpus-sub-dropdown',
                     options=[{'label': s, 'value': s} for s in subs_list],
                     value=subs_list[0] if subs_list else None,
-                    style={
-                        'backgroundColor': '#1c1c1c', 'color': '#e5e7eb',
-                        'border': f'1px solid {BORDER}', 'borderRadius': '6px',
-                        'fontFamily': FONT_MONO, 'fontSize': '12px',
-                        'width': '220px',
-                    },
+                    clearable=False,
+                    searchable=False,
                     className='corpus-dropdown',
                 ),
             ], style={'marginBottom': '16px'}),
@@ -2181,10 +2218,24 @@ def update_post_filter(_, current):
 
 @app.callback(
     Output('posts-grid', 'children'),
-    [Input('posts-filter-state', 'data'), Input('posts-search', 'value')],
+    [Input('posts-filter-state', 'data'), Input('posts-search', 'value'),
+     Input('posts-expanded', 'data')],
 )
-def update_posts_grid(filter_type, search):
-    return _render_posts_grid(filter_type or 'ALL', search or '')
+def update_posts_grid(filter_type, search, expanded_id):
+    return _render_posts_grid(filter_type or 'ALL', search or '', expanded_id)
+
+@app.callback(
+    Output('posts-expanded', 'data'),
+    Input({'type': 'post-expand-btn', 'index': dash.ALL}, 'n_clicks'),
+    State('posts-expanded', 'data'),
+    prevent_initial_call=True,
+)
+def toggle_post_expand(_, current_expanded):
+    ctx = callback_context
+    if not ctx.triggered:
+        return current_expanded
+    clicked_id = ctx.triggered_id['index']
+    return None if str(clicked_id) == str(current_expanded) else clicked_id
 
 
 # Entities callbacks
