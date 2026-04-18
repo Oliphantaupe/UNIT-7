@@ -531,6 +531,7 @@ def icon_inbox(color, size=14):
                 'A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>', color, size)
 
 ICON_MAP = {
+    'zap':            icon_zap,
     'dashboard':      icon_dashboard,
     'file-text':      icon_file_text,
     'eye':            icon_eye,
