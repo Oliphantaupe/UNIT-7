@@ -2320,8 +2320,8 @@ def select_profile(_, current):
 )
 def update_profiles(search, selected):
     ctx = callback_context
-    # When only the selection changed, skip re-rendering the full list
-    if ctx.triggered and ctx.triggered_id == 'selected-profile':
+    # Skip list re-render only when a profile is explicitly selected (not on initial mount)
+    if ctx.triggered and ctx.triggered_id == 'selected-profile' and selected is not None:
         return dash.no_update, _render_profile_detail(selected)
     return _render_profile_list(search or '', selected), _render_profile_detail(selected)
 
