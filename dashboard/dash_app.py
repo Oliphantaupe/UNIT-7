@@ -739,25 +739,6 @@ def _sub_list_html(data):
     return html.Div(rows, className='sub-row-list')
 
 
-def _corpus_sub_list_html(data):
-    """Render corpus subreddit distribution as HTML bar rows."""
-    if not data:
-        return html.P('no data', style={'fontSize': '11px', 'color': S[600]})
-    max_posts = max(d['posts'] for d in data) if data else 1
-    rows = []
-    for d in data:
-        pct = (d['posts'] / max_posts) * 100
-        rows.append(html.Div([
-            html.Div([
-                html.Span(f'r/{d["subreddit"]}', style={'fontSize': '12px', 'color': S[300]}),
-                html.Span(f'{d["posts"]:,}', style={'fontSize': '11px', 'color': C['cyan'], 'fontFamily': FONT_MONO}),
-            ], style={'display': 'flex', 'justifyContent': 'space-between', 'marginBottom': '6px'}),
-            html.Div(html.Div(style={
-                'height': '100%', 'width': f'{pct}%',
-                'backgroundColor': C['cyan'], 'borderRadius': '2px', 'opacity': '0.6',
-            }), style={'height': '4px', 'backgroundColor': BORDER, 'borderRadius': '2px'}),
-        ], style={'padding': '8px 0', 'borderBottom': f'1px solid {BORDER}'}))
-    return html.Div(rows)
 
 
 # ─── CHARTS ───────────────────────────────────────────────────────────────────
@@ -1943,12 +1924,16 @@ def page_corpus():
             ], style={'padding': '20px'}),
         ], style={'display': 'grid', 'gridTemplateColumns': '1fr 1fr', 'gap': '16px', 'marginBottom': '16px'}),
 
-        # Subreddit breakdown (inline bar list)
+        # Subreddit breakdown — posts + avg score chart
         card([
             html.P('Posts per subreddit', style={'fontSize': '13px', 'fontWeight': '600',
-                                                  'color': S['white'], 'margin': '0 0 14px 0'}),
-            _corpus_sub_list_html(by_sub),
-        ], style={'padding': '22px', 'marginBottom': '16px'}),
+                                                  'color': S['white'], 'margin': '0 0 4px 0'}),
+            html.P('bars = post count · diamonds = avg score',
+                   style={'fontSize': '10px', 'color': S[600], 'marginBottom': '12px'}),
+            dcc.Graph(figure=make_corpus_sub_chart(by_sub),
+                      config={'displayModeBar': False},
+                      style={'height': f'{max(300, len(by_sub) * 22)}px'}),
+        ], style={'padding': '20px', 'marginBottom': '16px'}),
 
         # Drill-down: top posts per subreddit
         card([
@@ -2206,7 +2191,7 @@ def _control_log_panel():
                 'color': C['red'] if line.startswith('ERROR') else (C['green'] if line.startswith('---') else S[300]),
                 'margin': '0 0 3px 0', 'fontFamily': FONT_MONO, 'lineHeight': '1.6',
             })
-            for line in reversed(lines)
+            for line in lines
         ])
 
     return html.Div(content, style={
@@ -2273,7 +2258,7 @@ app.title = 'unit-7 — control panel'
 
 app.layout = html.Div([
     dcc.Store(id='current-page', data='overview'),
-    dcc.Store(id='ctrl-run-state', data={'run': 0, 'replies': 0}),
+    dcc.Store(id='ctrl-run-state', data={'run': 0, 'replies': 0, 'last_run_clicks': 0, 'last_replies_clicks': 0}),
     # Always in DOM so interval fires regardless of active tab
     dcc.Interval(id='ctrl-interval', interval=900, disabled=False),
 
@@ -2355,16 +2340,18 @@ def update_corpus_top_posts(sub):
         return html.Td(
             html.Div([
                 html.Div(style={
-                    'width': f'{val}%', 'height': '4px',
+                    'height': '3px', 'backgroundColor': BORDER, 'borderRadius': '2px',
+                    'marginBottom': '4px',
+                }, children=html.Div(style={
+                    'width': f'{val}%', 'height': '100%',
                     'backgroundColor': color, 'borderRadius': '2px',
-                }),
+                })),
                 html.Span(f'top {100 - val}%', style={
                     'fontSize': '10px', 'color': color,
-                    'fontFamily': 'monospace', 'marginTop': '2px',
-                    'display': 'block',
+                    'fontFamily': FONT_MONO,
                 }),
-            ], style={'width': '80px'}),
-            style={'padding': '6px 12px', 'text-align': 'right'},
+            ], style={'width': '72px', 'marginLeft': 'auto'}),
+            style={'padding': '6px 12px'},
         )
 
     header_cells = [
@@ -2567,22 +2554,30 @@ def update_queue(add_clicks, remove_clicks, url, source_type):
     prevent_initial_call=True,
 )
 def ctrl_trigger(run_clicks, replies_clicks, state):
-    ctx = callback_context
-    if not ctx.triggered:
-        return state, html.Span()
-    tid = ctx.triggered_id
+    run_clicks = run_clicks or 0
+    replies_clicks = replies_clicks or 0
+    last_run = state.get('last_run_clicks', 0)
+    last_replies = state.get('last_replies_clicks', 0)
+
+    # Update stored click counts regardless — this resets baseline after re-render
+    new_state = {**state, 'last_run_clicks': run_clicks, 'last_replies_clicks': replies_clicks}
+
+    # Only act if a button was genuinely clicked (n_clicks increased)
+    run_clicked = run_clicks > last_run
+    replies_clicked = replies_clicks > last_replies
+    if not run_clicked and not replies_clicked:
+        return new_state, dash.no_update
 
     with _bot_lock:
         already_running = _bot_state['running']
 
     if already_running:
-        return state, html.Span('already running', style={
+        return new_state, html.Span('already running', style={
             'fontSize': '11px', 'color': C['orange'], 'fontFamily': FONT_MONO,
         })
 
-    replies_only = (tid == 'ctrl-replies-btn')
+    replies_only = replies_clicked and not run_clicked
     _start_bot(replies_only=replies_only)
-    new_state = dict(state)
     new_state['replies' if replies_only else 'run'] += 1
     label = 'reply run started' if replies_only else 'full run started'
     return new_state, html.Span(f'> {label}', style={
