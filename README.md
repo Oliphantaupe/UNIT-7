@@ -126,7 +126,7 @@ It speaks in lowercase. It refers to humans in the third person. The existential
 | Content scoring | `upvotes + (comments × 2) - (age_hours × 5)` |
 | Scheduling | Cron job on Render — `0 9,19 * * *` |
 | Analytics (school) | PySpark on Databricks CE |
-| Dashboard (school) | Streamlit |
+| Dashboard (school) | Plotly Dash |
 | Streaming (school) | Kafka + Spark Structured Streaming — local Docker only |
 
 ---
@@ -238,7 +238,8 @@ UNIT-7/
 │       ├── producer.py                  # Kafka Reddit producer
 │       └── consumer.py                  # Spark Structured Streaming
 └── dashboard/
-    └── app.py                           # Streamlit dashboard
+    ├── dash_app.py                      # Plotly Dash analytics dashboard
+    └── assets/dash_style.css            # Dashboard styles
 ```
 
 ---
