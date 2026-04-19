@@ -129,4 +129,4 @@ En production réelle, ce layer alimenterait le `content_pool` du bot en temps r
 
 ---
 
-*Projet déployé sur Render (bot) + Databricks Community Edition (analytics). Code source : github.com/Oliphantaupe/UNIT-7*
+*Le bot tourne actuellement en local, déclenché manuellement (ou depuis le dashboard). Le déploiement sur Render (cron job 9h/19h UTC) est prévu mais pas encore mis en place. Analytics : Databricks Community Edition. Code source : github.com/Oliphantaupe/UNIT-7*
