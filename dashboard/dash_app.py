@@ -2194,18 +2194,19 @@ def _control_log_panel():
         running = _bot_state['running']
 
     if not lines and not running:
-        placeholder = html.P(
-            'no run yet this session. press run bot to start.',
+        content = html.P(
+            'no run yet this session.',
             style={'fontSize': '12px', 'color': S[600], 'fontStyle': 'italic', 'margin': '0'},
         )
-        content = placeholder
     else:
+        # Newest entries at top so no scrolling needed
         content = html.Div([
             html.P(line, style={
-                'fontSize': '11px', 'color': S[300] if not line.startswith('ERROR') else C['red'],
+                'fontSize': '11px',
+                'color': C['red'] if line.startswith('ERROR') else (C['green'] if line.startswith('---') else S[300]),
                 'margin': '0 0 3px 0', 'fontFamily': FONT_MONO, 'lineHeight': '1.6',
             })
-            for line in lines
+            for line in reversed(lines)
         ])
 
     return html.Div(content, style={
@@ -2221,25 +2222,35 @@ def page_control():
 
         # Action buttons + status
         card([
-            _control_status_row(),
+            html.Div(id='ctrl-status-row', children=_control_status_row()),
             html.Div(style={'height': '1px', 'backgroundColor': BORDER, 'margin': '18px 0'}),
             html.Div([
-                html.Button('▶  run bot', id='ctrl-run-btn', n_clicks=0, style={
-                    'padding': '10px 24px', 'borderRadius': '8px', 'cursor': 'pointer',
-                    'backgroundColor': C['cyan'] + '18', 'color': C['cyan'],
-                    'border': f'1px solid {C["cyan"]}40',
-                    'fontFamily': FONT_MONO, 'fontSize': '12px', 'fontWeight': '600',
-                    'transition': 'all 150ms', 'letterSpacing': '0.04em',
-                }),
-                html.Button('↩  replies only', id='ctrl-replies-btn', n_clicks=0, style={
-                    'padding': '10px 24px', 'borderRadius': '8px', 'cursor': 'pointer',
-                    'backgroundColor': 'transparent', 'color': S[400],
-                    'border': f'1px solid {BORDER}',
-                    'fontFamily': FONT_MONO, 'fontSize': '12px',
-                    'transition': 'all 150ms', 'letterSpacing': '0.04em',
-                }),
-                html.Div(id='ctrl-action-msg', style={'marginLeft': '12px'}),
-            ], style={'display': 'flex', 'alignItems': 'center', 'gap': '10px'}),
+                html.Div([
+                    html.Button('▶  post now', id='ctrl-run-btn', n_clicks=0, style={
+                        'padding': '10px 24px', 'borderRadius': '8px', 'cursor': 'pointer',
+                        'backgroundColor': C['cyan'] + '18', 'color': C['cyan'],
+                        'border': f'1px solid {C["cyan"]}40',
+                        'fontFamily': FONT_MONO, 'fontSize': '12px', 'fontWeight': '600',
+                        'transition': 'all 150ms', 'letterSpacing': '0.04em',
+                    }),
+                    html.P('pick + post next item from queue or reddit',
+                           style={'fontSize': '10px', 'color': S[600], 'fontFamily': FONT_MONO,
+                                  'margin': '5px 0 0 0'}),
+                ]),
+                html.Div([
+                    html.Button('↩  reply now', id='ctrl-replies-btn', n_clicks=0, style={
+                        'padding': '10px 24px', 'borderRadius': '8px', 'cursor': 'pointer',
+                        'backgroundColor': 'transparent', 'color': S[400],
+                        'border': f'1px solid {BORDER}',
+                        'fontFamily': FONT_MONO, 'fontSize': '12px',
+                        'transition': 'all 150ms', 'letterSpacing': '0.04em',
+                    }),
+                    html.P('scan recent posts and generate comment replies',
+                           style={'fontSize': '10px', 'color': S[600], 'fontFamily': FONT_MONO,
+                                  'margin': '5px 0 0 0'}),
+                ]),
+                html.Div(id='ctrl-action-msg', style={'marginLeft': '4px'}),
+            ], style={'display': 'flex', 'alignItems': 'flex-start', 'gap': '18px'}),
         ], style={'padding': '22px', 'marginBottom': '16px'}),
 
         # Live log
@@ -2247,14 +2258,12 @@ def page_control():
             html.Div([
                 html.P('Live log', style={'fontSize': '13px', 'fontWeight': '600',
                                           'color': S['white'], 'margin': '0'}),
-                html.P('stdout from the current or last run',
+                html.P('stdout — newest entries at top · auto-refreshes every second',
                        style={'fontSize': '11px', 'color': S[600], 'marginTop': '2px'}),
             ], style={'marginBottom': '14px'}),
             html.Div(id='ctrl-log-panel', children=_control_log_panel()),
         ], style={'padding': '22px'}),
 
-        dcc.Interval(id='ctrl-interval', interval=1200, disabled=False),
-        dcc.Store(id='ctrl-run-state', data={'run': 0, 'replies': 0}),
     ])
 
 
@@ -2264,6 +2273,9 @@ app.title = 'unit-7 — control panel'
 
 app.layout = html.Div([
     dcc.Store(id='current-page', data='overview'),
+    dcc.Store(id='ctrl-run-state', data={'run': 0, 'replies': 0}),
+    # Always in DOM so interval fires regardless of active tab
+    dcc.Interval(id='ctrl-interval', interval=900, disabled=False),
 
     html.Div([
         html.Div(id='sidebar-container'),
@@ -2579,11 +2591,11 @@ def ctrl_trigger(run_clicks, replies_clicks, state):
 
 
 @app.callback(
-    Output('ctrl-log-panel', 'children'),
+    [Output('ctrl-log-panel', 'children'), Output('ctrl-status-row', 'children')],
     Input('ctrl-interval', 'n_intervals'),
 )
 def ctrl_refresh_log(_):
-    return _control_log_panel()
+    return _control_log_panel(), _control_status_row()
 
 
 if __name__ == '__main__':
